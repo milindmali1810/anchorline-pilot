@@ -13,7 +13,7 @@ Last updated: 2026-12-10 22:20 IST
 | P4 | GitHub remote repository | CAN CONFIGURE AUTOMATICALLY | Will create via `gh repo create` once you approve the architecture. Public (assessors need to open it). | SRE |
 | P5 | Vercel account | READY | CLI logged in; team `milindmali1810s-projects`, plan **Hobby**. | SRE |
 | P6 | Postgres database | READY | Neon project `anchorline-pilot` (us-east-1). Branch `main` = production, migrated: 21 tables, policy v1, 14 families. Branch `dev` = local dev/tests. URLs only in `.env.local`. | Backend |
-| P7 | Reliable scheduler | HUMAN ACTION REQUIRED | Decided: cron-job.org (free) + GitHub Actions backup. You create the account; I give the exact job settings after the first deploy. | You + SRE |
+| P7 | Reliable scheduler | CAN CONFIGURE AFTER DEPLOY | cron-job.org account created by owner (2026-12-10). Job (every 1 min → /api/jobs/tick) is created after the first deploy; GitHub Actions backup every 5 min. | You + SRE |
 | P8 | Alpaca **paper** account + key pair | HUMAN ACTION REQUIRED | See checklist in README of this sprint. | You |
 | P9 | Anthropic API key with credits (runtime LLM) | HUMAN ACTION REQUIRED | A Claude subscription does not include API credits. | You |
 | P10 | System mailbox (send + read) | HUMAN ACTION REQUIRED | Provider decision pending security review. | You + Security |
@@ -53,7 +53,7 @@ Put every secret into `D:\Mesa\AI End term 2\.env.local`. Copy `.env.example` to
 4. In `DEV_REPORT_TO`, put an inbox you read (e.g. your own Gmail). Dev reports go there, never to squad_1.
 5. Tell me the system address in chat. It isn't secret, and it's needed for the submission.
 
-### H4 — cron-job.org account (~5 min, now)
+### H4 — cron-job.org account — ✅ account created 2026-12-10 (job settings follow after deploy)
 1. Sign up at https://cron-job.org (free) and verify your email.
 2. Stop there. After the first deploy I will send the job settings to enter (URL, every 1 minute, Authorization header, failure notifications on). Don't create the job before the app is live.
 
