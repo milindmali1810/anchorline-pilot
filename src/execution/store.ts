@@ -70,6 +70,8 @@ export interface ExecutionStore {
   /** pending/submitted older than `pendingBefore`, plus every unknown. */
   listUnresolvedIntents(pendingBefore: Date): Promise<IntentRow[]>;
   nextSeq(positionId: string, purpose: IntentPurpose): Promise<number>;
+  /** Any entry intent in this symbol whose broker outcome is not yet known (pending/submitted/unknown). */
+  hasUnresolvedEntry(symbol: string): Promise<boolean>;
   /** Upsert the broker mirror; returns the linked intent (by client_order_id), if any. */
   upsertOrder(o: BrokerOrder): Promise<{ intentId: string; intentStatus: IntentStatus } | null>;
   orderLinks(orderIds: string[]): Promise<OrderLink[]>;
@@ -186,6 +188,15 @@ function makePgStore(exec: Exec, inTx: boolean): ExecutionStore {
         [pendingBefore.toISOString()],
       );
       return rows.map(toIntent);
+    },
+
+    async hasUnresolvedEntry(symbol) {
+      const rows = await exec(
+        `select exists (select 1 from trade_intents where symbol = $1 and purpose = 'entry'
+                          and status in ('pending','submitted','unknown')) as x`,
+        [symbol],
+      );
+      return rows[0]?.x === true;
     },
 
     async nextSeq(positionId, purpose) {

@@ -25,6 +25,8 @@ export class FakeStore implements ExecutionStore {
   positions = new Map<string, PositionRow>();
   incidents: IncidentInput[] = [];
   log: string[] = [];
+  /** Timestamp given to new intent and position rows. */
+  clock: () => string = () => T0;
 
   async tx<T>(fn: (s: ExecutionStore) => Promise<T>): Promise<T> {
     return fn(this);
@@ -42,7 +44,7 @@ export class FakeStore implements ExecutionStore {
       purpose: i.purpose,
       clientOrderId: i.clientOrderId,
       status: "pending",
-      createdAt: T0,
+      createdAt: this.clock(),
       error: null,
       input: i,
     };
@@ -61,6 +63,11 @@ export class FakeStore implements ExecutionStore {
       (i) =>
         ((i.status === "pending" || i.status === "submitted") && Date.parse(i.createdAt) < pendingBefore.getTime()) ||
         i.status === "unknown",
+    );
+  }
+  async hasUnresolvedEntry(symbol: string) {
+    return this.intents.some(
+      (i) => i.symbol === symbol && i.purpose === "entry" && ["pending", "submitted", "unknown"].includes(i.status),
     );
   }
   async nextSeq(positionId: string, purpose: IntentPurpose) {
@@ -117,7 +124,7 @@ export class FakeStore implements ExecutionStore {
       (x) => x.symbol === p.symbol && ["opening", "open", "closing"].includes(x.status),
     );
     if (active) return null;
-    const row = makePosition({ symbol: p.symbol, policyVersion: p.policyVersion });
+    const row = makePosition({ symbol: p.symbol, policyVersion: p.policyVersion, createdAt: this.clock() });
     this.positions.set(row.id, row);
     return { ...row };
   }

@@ -46,6 +46,8 @@ function deps(d?: Partial<ExecDeps>): ExecDeps {
 /** Pending intents younger than this may still be in flight in another invocation; leave them alone. */
 const IN_FLIGHT_MS = 60_000;
 const RISK_REDUCING: ReadonlySet<IntentPurpose> = new Set(["exit", "stop", "cancel_stop"]);
+/** Detail returned when an earlier entry in the symbol has an unknown outcome (possible live order). */
+export const UNRESOLVED = "unresolved order outcome";
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export interface SubmitResult {
@@ -92,6 +94,10 @@ export async function submitIntent(
 
   const existing = await d.store.getIntentByClientOrderId(coid);
   if (existing) return reconcileExistingIntent(client, existing, d);
+
+  if (proposal.purpose === "entry" && (await d.store.hasUnresolvedEntry(proposal.symbol))) {
+    return { status: "blocked", clientOrderId: coid, error: UNRESOLVED };
+  }
 
   if (proposal.side === "sell") {
     const held = heldQty(await client.getPositions(), proposal.symbol);
@@ -158,7 +164,12 @@ export async function submitIntent(
   return { status: "acknowledged", clientOrderId: coid, intentId: intent.id, order };
 }
 
-/** Look the order up by client_order_id: found → acknowledged; 404 → failed; lookup error → stays unknown. */
+/**
+ * Look the order up by client_order_id: found → acknowledged; lookup error → stays unknown.
+ * 404 → failed only once IN_FLIGHT_MS has passed since the intent was written: a timed-out request can still
+ * land at Alpaca after an immediate lookup, and "failed" licenses a seq+1 retry. Until then it stays unknown
+ * and reconcile() repeats the lookup on later ticks.
+ */
 async function resolveUncertain(client: ExecutionBroker, intent: IntentRow, d: ExecDeps): Promise<SubmitResult> {
   const base = { clientOrderId: intent.clientOrderId, intentId: intent.id };
   let found: BrokerOrder | null;
@@ -174,6 +185,9 @@ async function resolveUncertain(client: ExecutionBroker, intent: IntentRow, d: E
       await s.setIntentStatus(intent.id, "acknowledged", null);
     });
     return { ...base, status: "acknowledged", order };
+  }
+  if (d.now().getTime() - Date.parse(intent.createdAt) < IN_FLIGHT_MS) {
+    return { ...base, status: "unknown", error: "order not visible at broker yet; outcome unresolved, lookup retried by reconcile" };
   }
   const error = "no broker order for client_order_id after uncertain submit; a retry must use seq+1";
   await d.store.setIntentStatus(intent.id, "failed", error);
@@ -220,6 +234,7 @@ export async function openPosition(
   const invalid = validateProposal(proposal);
   if (invalid) return blocked(invalid);
   if (!decision.approved) return blocked("risk decision not approved");
+  if (await d.store.hasUnresolvedEntry(proposal.symbol)) return blocked(UNRESOLVED);
 
   const pos = await d.store.insertPosition({
     symbol: proposal.symbol,

@@ -8,11 +8,24 @@ import {
   placeProtectiveStop,
   reconcile,
   submitIntent,
+  UNRESOLVED,
 } from "@/execution/engine";
 import { FakeBroker, FakeStore, NOW, makeFill, makeOrder, makePosition } from "./fakes";
 
 const approved: RiskDecision = { approved: true, checks: [{ check: "all", passed: true, detail: "ok" }], policyVersion: 3, evaluatedAt: NOW.toISOString() };
 const rejected: RiskDecision = { ...approved, approved: false };
+
+/** Store and engine share a movable clock starting at t = 15:00:00Z; at(sec) moves it to t + sec. */
+function clocked() {
+  const base = setup();
+  const t0 = Date.parse("2026-12-14T15:00:00.000Z");
+  let t = new Date(t0);
+  base.store.clock = () => t.toISOString();
+  const at = (sec: number) => {
+    t = new Date(t0 + sec * 1000);
+  };
+  return { ...base, deps: { ...base.deps, now: () => t }, at };
+}
 
 function setup() {
   const store = new FakeStore();
@@ -93,23 +106,65 @@ describe("submitIntent", () => {
     ]);
   });
 
-  it("timeout → lookup finds nothing → failed; the same seq is never resubmitted, seq+1 is a new order", async () => {
-    const { store, broker, deps } = setup();
+  it("timeout then 404 at t+5s → stays unknown; no new entry in that symbol, exits still allowed", async () => {
+    const { store, broker, deps, at } = clocked();
+    broker.submitError = new BrokerTimeoutError("POST", "/v2/orders", 10000);
+    const first = await openPosition(broker, { proposal: entry(), decision: approved }, deps);
+    expect(first.submit.status).toBe("unknown");
+
+    at(5);
+    await reconcile(broker, deps);
+    expect(store.intents[0].status).toBe("unknown");
+    expect(store.positions.get(first.positionId!)!.status).toBe("opening");
+
+    broker.submitError = null;
+    const again = await openPosition(broker, { proposal: entry(), decision: approved }, deps);
+    expect(again).toMatchObject({ positionId: null, submit: { status: "blocked", error: UNRESOLVED } });
+    const direct = await submitIntent(broker, entry(), approved, { positionId: makePosition().id, seq: 1 }, deps);
+    expect(direct).toMatchObject({ status: "blocked", error: UNRESOLVED });
+    expect(broker.calls.filter((c) => c.startsWith("submitOrder:buy"))).toHaveLength(1);
+
+    broker.positions = [{ symbol: "ACME", qty: "5", avgEntryPrice: "1", marketValue: "5", currentPrice: "1", unrealizedPl: "0" }];
+    const exit = await submitIntent(
+      broker, { ...entry(), purpose: "exit", side: "sell", qty: "5" }, approved, { positionId: makePosition().id, seq: 1 }, deps,
+    );
+    expect(exit.status).toBe("acknowledged");
+  });
+
+  it("404 still at t+61s → failed, and a seq+1 retry is allowed", async () => {
+    const { store, broker, deps, at } = clocked();
     const positionId = makePosition().id;
     broker.submitError = new BrokerTimeoutError("POST", "/v2/orders", 10000);
     const r = await submitIntent(broker, entry(), approved, { positionId, seq: 1 }, deps);
-    expect(r.status).toBe("failed");
-    expect(r.error).toMatch(/seq\+1/);
+    expect(r.status).toBe("unknown");
+
+    at(61);
+    await reconcile(broker, deps);
+    expect(store.intents[0]).toMatchObject({ status: "failed" });
+    expect(store.intents[0].error).toMatch(/seq\+1/);
 
     broker.submitError = null;
-    const again = await submitIntent(broker, entry(), approved, { positionId, seq: 1 }, deps);
-    expect(again).toMatchObject({ status: "failed", reusedExisting: true });
-    expect(broker.calls.filter((c) => c.startsWith("submitOrder"))).toHaveLength(1);
-
+    const same = await submitIntent(broker, entry(), approved, { positionId, seq: 1 }, deps);
+    expect(same).toMatchObject({ status: "failed", reusedExisting: true });
     const next = await submitIntent(broker, entry(), approved, { positionId, seq: 2 }, deps);
     expect(next.status).toBe("acknowledged");
     expect(next.clientOrderId).not.toBe(r.clientOrderId);
-    expect(store.intents).toHaveLength(2);
+    expect(broker.calls.filter((c) => c.startsWith("submitOrder"))).toHaveLength(2);
+  });
+
+  it("order appears at t+30s → acknowledged with no incident", async () => {
+    const { store, broker, deps, at } = clocked();
+    broker.submitError = new BrokerTimeoutError("POST", "/v2/orders", 10000);
+    const first = await openPosition(broker, { proposal: entry(), decision: approved }, deps);
+    expect(first.submit.status).toBe("unknown");
+
+    at(30);
+    const landed = makeOrder({ clientOrderId: first.submit.clientOrderId!, status: "new" });
+    broker.orders.set(landed.id, landed);
+    await reconcile(broker, deps);
+    expect(store.intents[0].status).toBe("acknowledged");
+    expect(store.incidents).toEqual([]);
+    expect(store.positions.get(first.positionId!)!.status).toBe("opening");
   });
 
   it("an existing pending intent is reconciled by lookup, never resubmitted", async () => {
