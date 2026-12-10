@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- HANDWRITTEN FIXTURE: shape of the PR Newswire RSS 2.0 news-releases-list feed. Companies are illustrative. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>PR Newswire: news-releases-list</title>
+<link>https://www.prnewswire.com/</link>
+<item>
+<title>Acme Robotics Wins $250 Million Defense Contract</title>
+<link>https://www.prnewswire.com/news-releases/acme-robotics-wins-250-million-defense-contract-302000001.html</link>
+<description>BOSTON, Dec. 10, 2026 /PRNewswire/ -- Acme Robotics, Inc. (NASDAQ: ACMR) today announced it has been awarded a $250 million contract. The company also trades as (TSX: ACR) and (OTC: ACMRF).</description>
+<pubDate>Thu, 10 Dec 2026 14:05:00 +0000</pubDate>
+<guid>https://www.prnewswire.com/news-releases/acme-robotics-wins-250-million-defense-contract-302000001.html</guid>
+<dc:creator>Acme Robotics, Inc.</dc:creator>
+</item>
+<item>
+<title>INVESTOR ALERT: Law Firm Announces Class Action Against Widget Co (NYSE: WDGT)</title>
+<link>https://www.prnewswire.com/news-releases/investor-alert-302000002.html</link>
+<description>NEW YORK, Dec. 10, 2026 /PRNewswire/ -- Shareholders who purchased Widget Co (NYSE: WDGT) shares are encouraged to contact the firm.</description>
+<pubDate>Thu, 10 Dec 2026 13:00:00 +0000</pubDate>
+<guid>https://www.prnewswire.com/news-releases/investor-alert-302000002.html</guid>
+</item>
+<item>
+<title>Old Release From Yesterday</title>
+<link>https://www.prnewswire.com/news-releases/old-302000003.html</link>
+<description>Nothing (NYSE American: OLDR) here.</description>
+<pubDate>Wed, 09 Dec 2026 13:00:00 +0000</pubDate>
+<guid>https://www.prnewswire.com/news-releases/old-302000003.html</guid>
+</item>
+</channel>
+</rss>

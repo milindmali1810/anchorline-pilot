@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HANDWRITTEN FIXTURE: assumed shape of the Nasdaq Trader trade-halts RSS (ndaq:* item fields). Illustrative only. -->
+<rss version="2.0" xmlns:ndaq="http://www.nasdaqtrader.com/">
+<channel>
+<title>NASDAQTrader.com Trade Halts</title>
+<item>
+<title>HALT</title>
+<pubDate>Thu, 10 Dec 2026 15:15:32 GMT</pubDate>
+<ndaq:HaltDate>12/10/2026</ndaq:HaltDate>
+<ndaq:HaltTime>10:15:32.123</ndaq:HaltTime>
+<ndaq:IssueSymbol>HALT</ndaq:IssueSymbol>
+<ndaq:IssueName>Halted Example Inc</ndaq:IssueName>
+<ndaq:Market>NASDAQ</ndaq:Market>
+<ndaq:ReasonCode>T1</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice></ndaq:PauseThresholdPrice>
+<ndaq:ResumptionDate></ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime></ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime></ndaq:ResumptionTradeTime>
+</item>
+<item>
+<title>LUDP</title>
+<pubDate>Thu, 10 Dec 2026 14:40:00 GMT</pubDate>
+<ndaq:HaltDate>12/10/2026</ndaq:HaltDate>
+<ndaq:HaltTime>09:40:00</ndaq:HaltTime>
+<ndaq:IssueSymbol>LUDP</ndaq:IssueSymbol>
+<ndaq:IssueName>Volatile Example Corp</ndaq:IssueName>
+<ndaq:Market>NYSE</ndaq:Market>
+<ndaq:ReasonCode>LUDP</ndaq:ReasonCode>
+<ndaq:PauseThresholdPrice>12.50</ndaq:PauseThresholdPrice>
+<ndaq:ResumptionDate>12/10/2026</ndaq:ResumptionDate>
+<ndaq:ResumptionQuoteTime>09:45:00</ndaq:ResumptionQuoteTime>
+<ndaq:ResumptionTradeTime>09:45:00</ndaq:ResumptionTradeTime>
+</item>
+</channel>
+</rss>

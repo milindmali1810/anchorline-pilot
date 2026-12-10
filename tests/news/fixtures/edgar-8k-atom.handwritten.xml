@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<!-- HANDWRITTEN FIXTURE (not a real download): shape of the SEC EDGAR getcurrent Atom feed (type=8-K, output=atom).
+     Companies, accession numbers and timestamps are illustrative test data only. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Latest Filings - Thu, 10 Dec 2026 16:45:02 EST</title>
+<link rel="alternate" href="/cgi-bin/browse-edgar?action=getcurrent"/>
+<link rel="self" href="/cgi-bin/browse-edgar?action=getcurrent"/>
+<id>https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent</id>
+<author><name>Webmaster</name><email>webmaster@sec.gov</email></author>
+<updated>2026-12-10T16:45:02-05:00</updated>
+<entry>
+<title>8-K - EXAMPLE APPLIANCE CORP (0000320193) (Filer)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/320193/000032019326000110/0000320193-26-000110-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-10 &lt;b&gt;AccNo:&lt;/b&gt; 0000320193-26-000110 &lt;b&gt;Size:&lt;/b&gt; 1 MB
+&lt;br&gt;Item 2.02: Results of Operations and Financial Condition
+&lt;br&gt;Item 9.01: Financial Statements and Exhibits</summary>
+<updated>2026-12-10T16:30:12-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="8-K"/>
+<id>urn:tag:sec.gov,2008:accession-number=0000320193-26-000110</id>
+</entry>
+<entry>
+<title>8-K - BIOGEN STYLE THERAPEUTICS INC (MA) (0001652044) (Filer)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/1652044/000165204426000077/0001652044-26-000077-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-10 &lt;b&gt;AccNo:&lt;/b&gt; 0001652044-26-000077 &lt;b&gt;Size:&lt;/b&gt; 245 KB
+&lt;br&gt;Item 8.01: Other Events</summary>
+<updated>2026-12-10T16:20:00-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="8-K"/>
+<id>urn:tag:sec.gov,2008:accession-number=0001652044-26-000077</id>
+</entry>
+<entry>
+<title>8-K - ACME EXHIBITS HOLDINGS INC (0001111111) (Filer)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/1111111/000111111126000005/0001111111-26-000005-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-10 &lt;b&gt;AccNo:&lt;/b&gt; 0001111111-26-000005 &lt;b&gt;Size:&lt;/b&gt; 12 KB
+&lt;br&gt;Item 9.01: Financial Statements and Exhibits</summary>
+<updated>2026-12-10T16:10:00-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="8-K"/>
+<id>urn:tag:sec.gov,2008:accession-number=0001111111-26-000005</id>
+</entry>
+<entry>
+<title>8-K/A - VOTING MATTERS CO (0002222222) (Filer)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/2222222/000222222226000003/0002222222-26-000003-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-10 &lt;b&gt;AccNo:&lt;/b&gt; 0002222222-26-000003 &lt;b&gt;Size:&lt;/b&gt; 30 KB
+&lt;br&gt;Item 5.07: Submission of Matters to a Vote of Security Holders</summary>
+<updated>2026-12-10T15:00:00-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="8-K/A"/>
+<id>urn:tag:sec.gov,2008:accession-number=0002222222-26-000003</id>
+</entry>
+<entry>
+<title>8-K - EXAMPLE APPLIANCE CORP (0000320193) (Subject)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/320193/000032019326000110/0000320193-26-000110-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-10 &lt;b&gt;AccNo:&lt;/b&gt; 0000320193-26-000110</summary>
+<updated>2026-12-10T16:30:12-05:00</updated>
+<id>urn:tag:sec.gov,2008:accession-number=0000320193-26-000110</id>
+</entry>
+<entry>
+<title>Malformed title without a CIK</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/x-index.htm"/>
+<summary type="html">nothing</summary>
+<updated>2026-12-10T16:00:00-05:00</updated>
+<id>urn:tag:sec.gov,2008:accession-number=0009999999-26-000001</id>
+</entry>
+</feed>
