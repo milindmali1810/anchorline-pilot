@@ -1,26 +1,142 @@
 @import "tailwindcss";
 
+/* Anchorline design tokens — docs/DESIGN.md §3. Components use these via Tailwind names, never raw hex. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --page: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --ink: #0f1a2b;
+  --ink-2: #5b6573;
+  --border: #dfe3e8;
+  --grid: #eceef1;
+  --baseline: #c2c7cf;
+  --brand: #1f4e8c;
+  --gain: #00845f;
+  --loss: #c2410c;
+  --gain-ink: #0b6e55;
+  --loss-ink: #a8360a;
+  /* status (dataviz palette; always with icon + word) */
+  --ok: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+  /* categorical slots 1-3 (cost components) */
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  /* sequential ramp (credibility weight cells), light = low */
+  --seq-1: #cce3fd;
+  --seq-2: #a9cff9;
+  --seq-3: #7fb4f0;
+  --seq-4: #5293dc;
+  --seq-5: #2b6fbd;
+  --seq-6: #0e3d7e;
+  --div-mid: #e7e9ed;
+  --on-dark: #ffffff;
+  --r-sm: 2px;
+  --r-md: 4px;
+  --shadow-overlay: 0 8px 24px rgba(15, 26, 43, 0.12);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--border);
+  --color-grid: var(--grid);
+  --color-baseline: var(--baseline);
+  --color-brand: var(--brand);
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --color-gain-ink: var(--gain-ink);
+  --color-loss-ink: var(--loss-ink);
+  --color-ok: var(--ok);
+  --color-warning: var(--warning);
+  --color-serious: var(--serious);
+  --color-critical: var(--critical);
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-serif: var(--font-serif-4), Georgia, serif;
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--page);
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Numbers: tabular everywhere money, times and KPIs appear */
+.tnum,
+table,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus: 2px brand outline, 2px offset, never removed */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--brand);
+  text-underline-offset: 2px;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+/* Skip link */
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 60;
+  background: var(--surface);
+  color: var(--brand);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.skip-link:focus {
+  top: 8px;
+}
+
+/* Skeleton shimmer is static (no animation) to respect calm motion; reduced height is reserved by callers */
+.skeleton {
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+}
+
+/* Sticky first column for wide tables */
+.sticky-col {
+  position: sticky;
+  left: 0;
+  background: inherit;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
 }
