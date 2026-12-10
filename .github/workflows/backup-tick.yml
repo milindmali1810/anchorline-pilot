@@ -1,0 +1,42 @@
+# Backup trigger for the minute tick (primary: cron-job.org or Vercel Schedules). Every tick is
+# idempotent and lease-locked, so a backup that lands on top of a primary tick is just 'skipped'.
+# GitHub schedules run at most every 5 min and may be delayed or dropped under load (DECISIONS D2).
+name: backup-tick
+
+on:
+  schedule:
+    - cron: "*/5 13-21 * * 1-5" # every 5 min, 13:00–21:55 UTC, Mon–Fri (US regular hours in Dec = 14:30–21:00 UTC)
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: backup-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger /api/jobs/tick
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::Repo variable APP_URL or secret CRON_SECRET is not set"
+            exit 1
+          fi
+          # Header from a file so the secret never appears on a command line.
+          hdr="$(mktemp)"
+          printf 'Authorization: Bearer %s\n' "$CRON_SECRET" > "$hdr"
+          code="$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 --retry 2 --retry-connrefused \
+            -H @"$hdr" "${APP_URL%/}/api/jobs/tick?trigger=backup")" || code="000"
+          rm -f "$hdr"
+          echo "HTTP $code"; cat body.txt 2>/dev/null || true; echo
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            echo "::error::backup tick failed with HTTP $code"
+            exit 1
+          fi
