@@ -306,3 +306,9 @@ create table if not exists access_links (
   created_at  timestamptz not null default now(),
   revoked_at  timestamptz
 );
+
+-- Contract change (AI request, 2026-12-11): assess each event once per prompt version.
+create unique index if not exists event_assessments_event_prompt_uq
+  on event_assessments (news_event_id, prompt_version);
+-- Contract change (AI request): link a syndicated copy to the first copy of its cluster.
+alter table news_events add column if not exists duplicate_of uuid references news_events(id);
