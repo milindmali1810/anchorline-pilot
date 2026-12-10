@@ -1,0 +1,8 @@
+{
+  "_comment": "HANDWRITTEN FIXTURE: shape of https://www.sec.gov/files/company_tickers.json (illustrative rows only)",
+  "0": { "cik_str": 320193, "ticker": "EXAP", "title": "Example Appliance Corp" },
+  "1": { "cik_str": 1652044, "ticker": "BGST", "title": "Biogen Style Therapeutics Inc" },
+  "2": { "cik_str": 1652044, "ticker": "BGSTB", "title": "Biogen Style Therapeutics Inc" },
+  "3": { "cik_str": 1111111, "ticker": "ACMX", "title": "Acme Exhibits Holdings Inc" },
+  "4": { "cik_str": 2222222, "ticker": "vote", "title": "Voting Matters Co" }
+}
