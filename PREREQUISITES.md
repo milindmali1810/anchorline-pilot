@@ -1,0 +1,61 @@
+# Prerequisite tracker
+
+Live register of accounts, credentials and integrations. Status keys: READY · CAN CONFIGURE AUTOMATICALLY · HUMAN ACTION REQUIRED · BLOCKED · OPTIONAL.
+Secrets never go in this file, the repo, or chat — only in `.env.local` (local) and the hosting provider's encrypted env settings.
+
+Last updated: 2026-12-10 22:20 IST
+
+| # | Prerequisite | Status | Evidence / notes | Owner |
+|---|---|---|---|---|
+| P1 | Assessment PDF | READY | Read in full (2 pages). | Director |
+| P2 | GitHub account + `gh` auth | READY | `gh` logged in as `milindmali1810`, scopes `repo, gist, read:org`. | SRE |
+| P3 | Local git repo + identity | READY | `git init -b main`; repo-local identity = GitHub noreply address. | SRE |
+| P4 | GitHub remote repository | CAN CONFIGURE AUTOMATICALLY | Will create via `gh repo create` once you approve the architecture. Public (assessors need to open it). | SRE |
+| P5 | Vercel account | READY | CLI logged in; team `milindmali1810s-projects`, plan **Hobby**. | SRE |
+| P6 | Postgres database | READY | Neon project `anchorline-pilot` (us-east-1). Branch `main` = production, migrated: 21 tables, policy v1, 14 families. Branch `dev` = local dev/tests. URLs only in `.env.local`. | Backend |
+| P7 | Reliable scheduler | HUMAN DECISION | Neon has no cron. Choose Vercel Pro ($20/mo) or cron-job.org (free, new account). See DECISIONS D2b. | You + SRE |
+| P8 | Alpaca **paper** account + key pair | HUMAN ACTION REQUIRED | See checklist in README of this sprint. | You |
+| P9 | Anthropic API key with credits (runtime LLM) | HUMAN ACTION REQUIRED | A Claude subscription does not include API credits. | You |
+| P10 | System mailbox (send + read) | HUMAN ACTION REQUIRED | Provider decision pending security review. | You + Security |
+| P11 | Safe test recipient for email | READY | Use the system mailbox itself / your own inbox; never squad_1 during dev without your OK. | Security |
+| P12 | Runtime model + pricing | READY (VERIFIED via claude-api skill, cached 2026-11-03) | `claude-haiku-5-5` $0.10 in / $0.50 out per MTok (≤100K prompt). `claude-sonnet-5-5` $2 / $10. | AI |
+| P13 | News sources | PENDING VERIFICATION | Alpaca News API, SEC EDGAR, press wires — under research. | AI |
+| P14 | Separate paper account for dev tests | PENDING VERIFICATION | Whether Alpaca allows multiple paper accounts / reset. | Backend |
+| P15 | Submission form (key pair + email) | BLOCKED (external) | Form not yet received from assessors. | You |
+| P16 | Live URL + repo URL verification | NOT STARTED | After deploy. | Reviewer |
+
+## Your action checklist (do these in any order; ~45 min total)
+Put every secret into `D:\Mesa\AI End term 2\.env.local`. Copy `.env.example` to `.env.local` first. Don't paste secrets into chat. I'll copy them into Vercel's encrypted env settings from that file.
+
+### H1 — Alpaca paper accounts (~10 min)
+1. Go to https://alpaca.markets and sign up, choosing **paper trading only**. Do not fund or open a live account.
+2. In the dashboard's account switcher, make sure you're on a **Paper** account. Create a second paper account, so you have two:
+   - **ANCHORLINE-PILOT**: the account we submit for assessment.
+   - **ANCHORLINE-DEV**: used only for my tests.
+3. For each account, open *API Keys → Generate*. Copy the Key ID and Secret straight into `.env.local`:
+   - PILOT keys go in `ALPACA_KEY_ID` / `ALPACA_SECRET_KEY`.
+   - DEV keys go in `ALPACA_DEV_KEY_ID` / `ALPACA_DEV_SECRET_KEY`.
+   - The secret is shown only once.
+4. Put the PILOT account number (shown in the dashboard, e.g. `PA…`) into `ALPACA_EXPECTED_ACCOUNT_NUMBER`.
+
+**Expected result:** both accounts show $100,000 of paper cash.
+
+### H2 — Anthropic API key (~10 min)
+1. Sign in to the Claude Console at https://console.anthropic.com. This is separate from your claude.ai subscription, which does not include API credits.
+2. Go to *Billing* and add a small prepaid credit, e.g. **$5**. This step needs your payment approval. The pilot should cost cents to low dollars per day on Haiku 5.5. A hard budget cap is enforced in code.
+3. Optional but recommended: in *Limits*, set a monthly spend limit.
+4. Go to *API Keys → Create key* and name it `anchorline-runtime`. Paste it into `ANTHROPIC_API_KEY`.
+
+### H3 — System mailbox (~15 min)
+1. Create a **new** Google account for the system, e.g. `anchorline.pilot.<yourname>@gmail.com`. Use a new account rather than your personal or school one. Phone verification is yours to do.
+2. Go to https://myaccount.google.com/security and turn on **2-Step Verification**.
+3. Go to https://myaccount.google.com/apppasswords and create an app password named `anchorline`. Paste the 16 characters into `MAIL_APP_PASSWORD`, and put the address in `MAIL_ADDRESS`.
+4. In `DEV_REPORT_TO`, put an inbox you read (e.g. your own Gmail). Dev reports go there, never to squad_1.
+5. Tell me the system address in chat. It isn't secret, and it's needed for the submission.
+
+### H4 — Scheduler (decide; see DECISIONS D2b)
+- **A — Vercel Pro ($20/mo, recommended):** upgrade the team `milindmali1810s-projects` at https://vercel.com/account/billing. Gives per-minute Vercel Schedules.
+- **B — cron-job.org (free):** create an account at https://cron-job.org. I will give you the exact job URL + header to paste.
+
+### H5 — Later, at submission
+Submit the PILOT key pair and the system email through the assessors' form when it arrives. I can't see or fill that form.
