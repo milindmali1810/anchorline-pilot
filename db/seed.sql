@@ -19,6 +19,7 @@ on conflict (id) do nothing;
 
 insert into system_state (key, value) values
   ('entries_suspended', '{"suspended": false, "reason": null}'),
-  ('pilot', '{"start_session": "2026-12-14", "end_session": "2026-12-18"}')
+  ('pilot', '{"start_session": "2026-12-14", "end_session": "2026-12-18"}'),
+  ('mail_cursor', '{"uidValidity": "", "lastUid": 0}')
 on conflict (key) do nothing;
 -- policy_versions v1 is inserted by `npm run db:migrate` from DEFAULT_POLICY (single source of truth in code).

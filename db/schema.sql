@@ -223,7 +223,7 @@ create table if not exists inbound_emails (
 
 create table if not exists outbound_emails (
   id                  uuid primary key default gen_random_uuid(),
-  kind                text not null check (kind in ('daily_report','policy_ack','final_report','alert')),
+  kind                text not null check (kind in ('daily_report','policy_ack','final_report','alert','clarification','ignored')),
   idempotency_key     text not null unique,        -- e.g. daily_report:2026-12-14
   to_addr             text not null,
   subject             text not null,
@@ -312,3 +312,9 @@ create unique index if not exists event_assessments_event_prompt_uq
   on event_assessments (news_event_id, prompt_version);
 -- Contract change (AI request): link a syndicated copy to the first copy of its cluster.
 alter table news_events add column if not exists duplicate_of uuid references news_events(id);
+
+-- Contract change (Security request, 2026-12-11): outbound kinds for clarification + ignored acks.
+alter table outbound_emails drop constraint if exists outbound_emails_kind_check;
+alter table outbound_emails add constraint outbound_emails_kind_check
+  check (kind in ('daily_report','policy_ack','final_report','alert','clarification','ignored'));
+-- cost_entries.day is an IST calendar date (src/costs, src/mail/report).

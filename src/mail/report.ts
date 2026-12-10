@@ -299,7 +299,7 @@ async function costsFor(from: Date, to: Date, label: string, day: string | null)
         `select category, case when bool_or(amount_usd is null) then null else sum(amount_usd)::text end as amount_usd,
                 string_agg(distinct basis, '/') as basis, count(*)::text || ' day(s)' as note
            from cost_entries where day >= $1 and day <= $2 group by category order by category`,
-        [dateIn(from, "UTC"), dateIn(to, "UTC")],
+        [dateIn(from, IST), dateIn(to, IST)],
       );
   return { label, aiUsd: String(ai[0]?.usd ?? "0"), aiCalls: Number(ai[0]?.n ?? 0), entries };
 }
@@ -353,9 +353,10 @@ export async function loadDailyReportData(asOf: Date): Promise<DailyReportData> 
     "select score, threshold from candidates where scored_at > $1 and scored_at <= $2 order by score desc limit 1",
     [fromIso, asOfIso],
   );
-  const yStart = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate() - 1));
-  const yEnd = new Date(yStart.getTime() + 86_400_000);
-  const yDay = dateIn(yStart, "UTC");
+  // Cost days are IST calendar days (same convention as src/costs). IST has no DST.
+  const yEnd = zonedToUtc(dateIn(asOf, IST), "00:00", IST);
+  const yStart = new Date(yEnd.getTime() - 86_400_000);
+  const yDay = dateIn(yStart, IST);
 
   return {
     asOf,
@@ -388,7 +389,7 @@ export async function loadDailyReportData(asOf: Date): Promise<DailyReportData> 
       bestScore: best[0] ? String(best[0].score) : null,
       bestThreshold: best[0] ? String(best[0].threshold) : null,
     },
-    costs: await costsFor(yStart, yEnd, `${yDay} (UTC day)`, yDay),
+    costs: await costsFor(yStart, yEnd, `${yDay} (IST day)`, yDay),
   };
 }
 
@@ -408,6 +409,6 @@ export async function buildFinalReport(asOf: Date = new Date()): Promise<{ subje
     open: await openPositions(),
     policyChanges: await policyChangesBetween(new Date(0), asOf),
     incidentsBySeverity: sev.map((s) => ({ severity: s.severity, count: Number(s.n) })),
-    costs: await costsFor(start, asOf, `${dateIn(start, "UTC")} to ${dateIn(asOf, "UTC")} (UTC)`, null),
+    costs: await costsFor(start, asOf, `${dateIn(start, IST)} to ${dateIn(asOf, IST)} (IST)`, null),
   });
 }
