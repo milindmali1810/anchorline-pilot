@@ -46,11 +46,14 @@ describe("registry", () => {
     expect(isJobName("tick")).toBe(true);
     expect(isJobName("drop_tables")).toBe(false);
   });
-  it("ships a placeholder tick and lets the Director replace it", async () => {
-    expect(getJob("tick")?.leaseSeconds).toBe(150);
+  it("registers the real tick (240 s lease), report and reconcile; eod stays unregistered", async () => {
+    const { tickHandler, reportHandler, reconcileHandler } = await import("@/jobs/handlers");
+    expect(getJob("tick")).toEqual({ handler: tickHandler, leaseSeconds: 240 });
+    expect(getJob("report")?.handler).toBe(reportHandler);
+    expect(getJob("reconcile")?.handler).toBe(reconcileHandler);
+    expect(getJob("eod")).toBeUndefined();
     const real = async () => "real";
-    registerJob("tick", real);
-    expect(getJob("tick")?.handler).toBe(real);
-    expect(getJob("report")).toBeUndefined();
+    registerJob("eod", real);
+    expect(getJob("eod")?.handler).toBe(real);
   });
 });

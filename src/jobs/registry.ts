@@ -1,6 +1,6 @@
-// Job registry (owner: SRE). Maps job names to handlers. The Director wires the real orchestration by
-// calling registerJob('tick', realTick) from a module this file (or the job route) imports.
+// Job registry (owner: SRE; handlers wired by the Director). Maps job names to handlers.
 import type { JobContext } from "./runtime";
+import { reconcileHandler, reportHandler, tickHandler } from "./handlers";
 
 export const JOB_NAMES = ["tick", "report", "reconcile", "eod"] as const;
 export type JobName = (typeof JOB_NAMES)[number];
@@ -14,9 +14,9 @@ export interface JobSpec {
   leaseSeconds: number;
 }
 
-/** tick runs every minute: a short lease means a crashed run blocks at most ~2 ticks. */
+/** tick runs every minute; its 240 s lease (210 s timeout) fits a full tick, and a crashed run blocks ~4 ticks. */
 export const DEFAULT_LEASE_SECONDS: Record<JobName, number> = {
-  tick: 150,
+  tick: 240,
   reconcile: 150,
   report: 270,
   eod: 270,
@@ -36,5 +36,6 @@ export function getJob(name: JobName): JobSpec | undefined {
   return jobs.get(name);
 }
 
-// Placeholder until the Director registers the real tick. It does nothing and says so.
-registerJob("tick", async () => ({ placeholder: true, note: "tick orchestration not wired yet" }));
+registerJob("tick", tickHandler);
+registerJob("report", reportHandler);
+registerJob("reconcile", reconcileHandler);
