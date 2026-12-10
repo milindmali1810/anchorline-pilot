@@ -22,12 +22,12 @@ Supabase is out (owner's call), so D2's Supabase `pg_cron` option is dropped. Th
 - Maintenance window: Sunday 04:00–05:00 UTC, outside every pilot session.
 - Driver: `@neondatabase/serverless` over the pooled endpoint.
 
-## D2b — Scheduler without Supabase (OPEN: owner decision)
+## D2b — Scheduler without Supabase — **DECIDED: cron-job.org (owner, 2026-12-10)**
 Neon has no built-in cron. Options:
 1. **Vercel Pro ($20/mo):** Vercel Schedules every minute, 1-min jitter. One vendor, most reliable. VERIFIED (SRE).
 2. **cron-job.org (free, new account):** per-minute HTTP pings to the job route, with failure emails. No SLA. VERIFIED (SRE).
 3. **GitHub Actions only (free):** ≥5 min, may be delayed or dropped under load. VERIFIED. Too weak as the only trigger.
-Whichever is chosen, GitHub Actions stays as the backup trigger and every tick stays idempotent and lease-locked.
+Chosen: option 2. cron-job.org calls `GET /api/jobs/tick?trigger=scheduler` every minute with a Bearer secret. The route answers 202 immediately and does the work after the response, so a short pinger timeout is harmless. Whether cron-job.org supports custom request headers on the free plan is ASSUMED and gets verified during setup; the fallback is a secret query parameter on a dedicated scheduler-only key. GitHub Actions stays as the backup trigger and every tick stays idempotent and lease-locked.
 
 ## D4 — Email: dedicated Gmail account, app password, IMAP + SMTP
 - SMTP `smtp.gmail.com:465`, IMAP `imap.gmail.com:993`. App password needs 2-Step Verification. 500 sends/day. VERIFIED (Security).
