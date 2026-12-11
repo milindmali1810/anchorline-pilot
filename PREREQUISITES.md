@@ -14,13 +14,13 @@ Last updated: 2026-12-10 22:20 IST
 | P5 | Vercel account | READY | CLI logged in; team `milindmali1810s-projects`, plan **Hobby**. | SRE |
 | P6 | Postgres database | READY | Neon project `anchorline-pilot` (us-east-1). Branch `main` = production, migrated: 21 tables, policy v1, 14 families. Branch `dev` = local dev/tests. URLs only in `.env.local`. | Backend |
 | P7 | Reliable scheduler | CAN CONFIGURE AFTER DEPLOY | cron-job.org account created by owner (2026-12-10). Job (every 1 min → /api/jobs/tick) is created after the first deploy; GitHub Actions backup every 5 min. | You + SRE |
-| P8 | Alpaca **paper** PILOT account + key pair | READY (local) | PA3ES7FKR verified read-only 2026-12-11: ACTIVE, $100k cash, 0 positions. Locked with owner OK: no_shorting=true, max_margin_multiplier=1. Keys in .env.local; not yet on Vercel (owner may rotate first, since they were pasted in chat). | You + Backend |
-| P9 | Anthropic API key with credits (runtime LLM) | HUMAN ACTION REQUIRED | A Claude subscription does not include API credits. | You |
+| P8 | Alpaca **paper** PILOT account + key pair | READY | PA3ES7FKR verified read-only and locked with owner OK (no shorting, margin 1). Keys on Vercel production; production tick verified in pilot mode 2026-12-11. | You + Backend |
+| P9 | LLM API key (runtime) | READY | Owner chose Gemini (2026-12-11). GEMINI_API_KEY verified (model list + 2 live calls), set locally and on Vercel production. Models: gemini-3.5-flash-lite (assessment), gemini-3.8-flash (policy email). Open: whether the key is free tier (data-use terms, rate limits): check AI Studio. | You + AI |
 | P10 | System mailbox (send + read) | HUMAN ACTION REQUIRED | Provider decision pending security review. | You + Security |
 | P11 | Safe test recipient for email | READY | Use the system mailbox itself / your own inbox; never squad_1 during dev without your OK. | Security |
 | P12 | Runtime model + pricing | READY (VERIFIED via claude-api skill, cached 2026-11-03) | `claude-haiku-5-5` $0.10 in / $0.50 out per MTok (≤100K prompt). `claude-sonnet-5-5` $2 / $10. | AI |
 | P13 | News sources | PARTLY VERIFIED | Live PR Newswire RSS and Nasdaq halts parsed in a real tick 2026-12-11. EDGAR needs MAIL_ADDRESS (contact User-Agent); Alpaca News needs keys. | AI |
-| P14 | Separate DEV paper account for tests | HUMAN ACTION REQUIRED | Open a second paper account; its keys go in ALPACA_DEV_KEY_ID / ALPACA_DEV_SECRET_KEY. Local runs never use the PILOT keys. | You |
+| P14 | Separate DEV paper account for tests | READY | PA34O108E, verified separate from PILOT, locked (no shorting, margin 1). Read-only tick ran clean 2026-12-11. | You + Backend |
 | P15 | Submission form (key pair + email) | BLOCKED (external) | Form not yet received from assessors. | You |
 | P16 | Live URL + repo URL verification | NOT STARTED | After deploy. | Reviewer |
 
@@ -40,7 +40,7 @@ Put every secret into `D:\Mesa\AI End term 2\.env.local`. Copy `.env.example` to
 
 **Expected result:** both accounts show $100,000 of paper cash.
 
-### H2 — Anthropic API key (~10 min)
+### H2 — ~~Anthropic API key~~ replaced by Gemini (done 2026-12-11)
 1. Sign in to the Claude Console at https://console.anthropic.com. This is separate from your claude.ai subscription, which does not include API credits.
 2. Go to *Billing* and add a small prepaid credit, e.g. **$5**. This step needs your payment approval. The pilot should cost cents to low dollars per day on Haiku 5.5. A hard budget cap is enforced in code.
 3. Optional but recommended: in *Limits*, set a monthly spend limit.
