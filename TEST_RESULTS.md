@@ -28,7 +28,7 @@ Every entry here was observed by running the system; nothing is estimated. Times
 | Tick in pilot mode | Connected to PILOT PA3ES7FKR (identity verified); reconcile ok; news fetched from Alpaca (250), PR Newswire, SEC EDGAR (7, then 3 filings), Nasdaq halts |
 | Scheduler | cron-job.org calls the tick every minute; every run since 18:25 IST returned 202 in 0.3–1.8 s; `job_runs` rows with `trigger=scheduler` confirm arrival |
 | Access links | Karthik, owner and family links each return 303 to their dashboard with a `Secure; HttpOnly; SameSite=lax` session cookie (30 days) |
-| Email from production | Switched off until the owner approves reports to squad_1 (mail password not set on production) |
+| Email from production | Switched on 11 Dec after the owner's approval. The 11 Dec daily report went to squad_1@pg27.mesaschool.co at 20:24 IST (status sent, Gmail SMTP `250 2.0.0 OK`). The first inbox poll set the cursor to uid 595 and ingested none of the 422 earlier messages (incident `mail_cursor_baselined`) |
 
 ## 3. Broker accounts (Alpaca paper)
 | Account | Verified |
