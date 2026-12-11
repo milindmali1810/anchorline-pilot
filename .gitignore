@@ -28,3 +28,9 @@ __pycache__/
 Thumbs.db
 *.log
 .claude/worktrees/
+
+.vercel
+.env*
+
+# Stakeholder access links (secret URLs, kept local only)
+ACCESS_LINKS.local.txt
