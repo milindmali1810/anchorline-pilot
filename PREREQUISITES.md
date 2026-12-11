@@ -25,7 +25,7 @@ Last updated: 2026-12-10 22:20 IST
 | P16 | Live URL + repo URL verification | NOT STARTED | After deploy. | Reviewer |
 
 ## Your action checklist (do these in any order; ~45 min total)
-Put every secret into `D:\Mesa\AI End term 2\.env.local`. Copy `.env.example` to `.env.local` first. Don't paste secrets into chat. I'll copy them into Vercel's encrypted env settings from that file.
+Put every secret into `.env.local` in the project root. Copy `.env.example` to `.env.local` first. Don't paste secrets into chat. I'll copy them into Vercel's encrypted env settings from that file.
 
 ### H1 — Alpaca paper accounts (~10 min)
 1. Go to https://alpaca.markets and sign up, choosing **paper trading only**. Do not fund or open a live account.

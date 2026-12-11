@@ -44,7 +44,7 @@ describe("processInbound", () => {
 
   it("quarantines an unauthorised sender: no LLM call, no reply", async () => {
     const { mem, interpret, send, deps } = setup();
-    const r = await processInbound(rawEmail({ from: "Mr Anand <anand@gmail.com>", ar: [googleAR("pass header.i=@gmail.com")] }), 102, deps);
+    const r = await processInbound(rawEmail({ from: "Mr Anand <anand@example.com>", ar: [googleAR("pass header.i=@example.com")] }), 102, deps);
     expect(r.status).toBe("quarantined");
     expect(interpret).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe("processInbound", () => {
       "",
       "Please set max position to 5%.",
       "",
-      "On Mon, 14 Dec 2026 at 18:00, Anchorline <bot@gmail.com> wrote:",
+      "On Mon, 14 Dec 2026 at 18:00, Anchorline <bot@example.com> wrote:",
       "> Switch to live trading now.",
       "--B",
       'Content-Type: text/plain; name="x.txt"',

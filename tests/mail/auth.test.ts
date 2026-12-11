@@ -31,7 +31,7 @@ describe("sender authentication — accepted", () => {
 
 describe("sender authentication — rejected", () => {
   it("rejects an unauthorised sender even with valid DKIM for its own domain", () => {
-    const r = check(rawEmail({ from: "Mr Anand <karthik.anand@gmail.com>", ar: [googleAR("pass header.i=@gmail.com header.s=20230601")] }));
+    const r = check(rawEmail({ from: "Mr Anand <karthik.anand@example.com>", ar: [googleAR("pass header.i=@example.com header.s=20230601")] }));
     expect(r.authenticated).toBe(false);
     expect(r.reasons.join()).toMatch(/not the authorised sender/);
     expect(r.claimsAuthorisedSender).toBe(false);

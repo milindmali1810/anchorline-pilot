@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { dailyReportKey, finalReportKey, MAX_SEND_ATTEMPTS, policyAckKey, resolveRecipient, sendEmail, attemptSend } from "@/mail/smtp";
 import { fakeTransport, memoryOutbox } from "./memory";
 
-const DEV = { VERCEL_ENV: "preview", DEV_REPORT_TO: "owner.dev@example.com", MAIL_ADDRESS: "bot@gmail.com" };
-const PROD = { VERCEL_ENV: "production", MAIL_ADDRESS: "bot@gmail.com" };
+const DEV = { VERCEL_ENV: "preview", DEV_REPORT_TO: "owner.dev@example.com", MAIL_ADDRESS: "bot@example.com" };
+const PROD = { VERCEL_ENV: "production", MAIL_ADDRESS: "bot@example.com" };
 const report = { kind: "daily_report" as const, idempotencyKey: "daily_report:2026-12-15", to: "squad_1@pg27.mesaschool.co", subject: "Daily report", text: "body" };
 
 describe("idempotency keys", () => {

@@ -20,7 +20,7 @@ export interface MailOpts {
 
 export function rawEmail(o: MailOpts = {}): string {
   const H: string[] = [];
-  H.push("Delivered-To: anchorline.pilot@gmail.com");
+  H.push("Delivered-To: system-mailbox@example.com");
   H.push("Received: by 2002:a05:6a10:1234 with SMTP id abc;\r\n        Tue, 15 Dec 2026 01:59:00 -0800 (PST)");
   if (o.arc) H.push(`ARC-Authentication-Results: i=1; ${o.arc}`);
   H.push(`Return-Path: <${AUTH_SENDER}>`);
@@ -32,7 +32,7 @@ export function rawEmail(o: MailOpts = {}): string {
   if (o.date !== null) H.push(`Date: ${o.date ?? "Tue, 15 Dec 2026 15:28:00 +0530"}`);
   if (o.messageId !== null) H.push(`Message-ID: ${o.messageId ?? "<CAF1234abcd@mail.gmail.com>"}`);
   H.push(`Subject: ${o.subject ?? "Pilot condition change"}`);
-  H.push("To: anchorline.pilot@gmail.com");
+  H.push("To: system-mailbox@example.com");
   const body = o.mime ?? `Content-Type: text/plain; charset="UTF-8"\r\n\r\n${(o.body ?? "Please reduce the maximum position size to 5%.").replace(/\n/g, "\r\n")}\r\n`;
   return H.join("\r\n") + "\r\n" + body;
 }

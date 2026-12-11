@@ -42,7 +42,7 @@ Live smoke (`scripts/llm-smoke.ts`, labelled fixture inputs, no database writes)
 - **Policy-email interpretation:** 1,358 / 2,196 tokens (thinking included), $0.0092535. Proposed the expected parameter changes.
 
 ## 5. Email
-- **Sending:** test daily reports went from whok44063@gmail.com to the DEV address and were delivered to the Mesa inbox (Inbox, not Spam) at 18:39 and 19:05 IST. The sender's Sent Mail confirms each one.
+- **Sending:** test daily reports went from the system mailbox to the DEV address and were delivered to the Mesa inbox (Inbox, not Spam) at 18:39 and 19:05 IST. The sender's Sent Mail confirms each one.
 - **Reading:** IMAP login works. On the first poll the inbox cursor was set to the mailbox end (uid 593), so the 420 existing emails were not ingested. The step is logged as incident `mail_cursor_baselined`.
 
 ## 6. Dashboards

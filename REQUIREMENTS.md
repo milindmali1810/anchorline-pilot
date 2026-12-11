@@ -1,6 +1,6 @@
 # Anchorline Capital: News-Driven Pilot, Requirements Register
 
-Source of truth: `bc622385-0354-45c2-8df4-5b3a85012833.pdf` (2 pages, "AI with Mihirr Sose Term 2 End-term Build: Anchorline Capital"). The PDF headings are: **Build Submission / The News-Driven Pilot at Anchorline Capital** (p1, intro), **The pilot** (p1, continuing to p2), **What Anchorline expects to see** (p2), **What you submit and how it is assessed** (p2, with sub-labels Trading practice, Email, Submission, Assessment).
+Source of truth: `bc622385-0354-45c2-8df4-5b3a85012833.pdf` (2 pages, the Term 2 end-term build brief: Anchorline Capital). The PDF headings are: **Build Submission / The News-Driven Pilot at Anchorline Capital** (p1, intro), **The pilot** (p1, continuing to p2), **What Anchorline expects to see** (p2), **What you submit and how it is assessed** (p2, with sub-labels Trading practice, Email, Submission, Assessment).
 
 Origin column key (embedded in the ID suffix): `P` = explicitly in the PDF, `P*` = in the PDF but the wording is softer or looser than the directive's, `D` = directive-only recommendation, not in the PDF (kept because it protects scoring).
 
