@@ -24,7 +24,7 @@ async function positionRow(id: string) {
   return r[0];
 }
 
-async function waitFor(client: AlpacaClient, id: string, want: string[], label: string, timeoutMs = 90_000) {
+async function waitFor(client: AlpacaClient, id: string, want: string[], label: string, timeoutMs = 180_000) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     await reconcile(client);
@@ -49,9 +49,9 @@ async function main() {
   const held = (await client.getPositions()).find((p) => p.symbol === symbol);
   if (held) throw new Error(`DEV account already holds ${symbol}; close it first`);
 
-  // 1. Entry: 1 share, marketable limit (ask + 0.3%).
+  // 1. Entry: 1 share, marketable limit (ask + 1%, so a fast open cannot leave the test order unfilled).
   const quote = await client.getLatestQuote(symbol);
-  const limit = D(quote.ask).mul("1.003").toDecimalPlaces(2).toFixed(2);
+  const limit = D(quote.ask).mul("1.01").toDecimalPlaces(2).toFixed(2);
   log("quote", quote);
   const now = new Date().toISOString();
   const opened = await openPosition(client, {

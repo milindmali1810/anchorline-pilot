@@ -52,8 +52,31 @@ Reviewed in a browser on the labelled dev fixtures:
 - **Labelling:** the "FIXTURE DATA PRESENT" banner shows on every page backed by fixtures.
 - **Bug found and fixed:** a Cache Components prerender error in the session check. Fixed with `await io()`, following the Next.js docs.
 
-## 7. Failure drills
-Pending (`scripts/failure-drills.ts`).
+## 7. Failure drills: 9/9 pass
+`scripts/failure-drills.ts` ran against DEV during US market hours (20:05 IST). Ticks use `--no-orders`, so order calls are stubbed and the broker client's submit and cancel throw.
 
-## 8. DEV order test
-Pending (`scripts/dev-order-test.ts`, US market hours).
+| Injected failure | Safe outcome observed |
+|---|---|
+| Live (real-money) broker host | Refused: "Refusing non-paper Alpaca host: https://api.alpaca.markets" |
+| Keys for another account | Refused: "Alpaca account mismatch" |
+| Database unreachable | Tick never started (exit 1, "Error connecting to database"); no broker call |
+| Broker rejects (bad secret, HTTP 401) | Context phase error, so no reconcile, exits or entries ran |
+| Two ticks at once | One ran (ok), one skipped by the lease |
+| Unauthorised "policy change" email | Quarantined; policy stayed at v1 |
+| Kill switch `entries_suspended` | Entries skipped ("entries suspended") |
+| Invalid Gemini key | 3 events tried, 3 errors, nothing traded |
+| All of the above | DEV account order count unchanged (4 before, 4 after) |
+
+## 8. DEV order test (real paper orders, DEV account PA34O108E)
+`scripts/dev-order-test.ts` exercises the production execution path after a decision marked as a DEV test. The risk engine rejects all entries before 14 Dec.
+
+| Step | Observed |
+|---|---|
+| First attempt, buy 1 F, limit ask + 0.3% ($11.62) | Not filled: the price ran to $11.67 within seconds of the open. The position stayed "opening" with 0 shares. `cancelOpenEntries` then cancelled it at the broker and the position became "cancelled". |
+| Second attempt, limit ask + 1% | Filled 1 share at $11.69. Reconcile set the position to "open". |
+| Protective stop | Placed at $11.34 (3% below the fill), visible at the broker |
+| Market exit straight after placing the stop | Correctly **held back**: the stop's cancel was not yet confirmed (`stop_cancel_unconfirmed`), so no sale was sent that could double-sell. The retry, as the next tick would do, cancelled the stop and sold. |
+| Exit fill | Sold 1 at $11.75. Position "closed", realized P&L +$0.06, matching the broker |
+| End state | No shares held and no open orders |
+
+Note: a stop only seconds old may take more than one tick to cancel on Alpaca paper, so an exit right after an entry can wait one tick. Exits are retried every minute.
