@@ -201,16 +201,10 @@ export function renderDailyReport(d: DailyReportData): { subject: string; text: 
   L.push("Unknown values are shown as UNKNOWN, never estimated.");
 
   const text = L.join("\n");
-  return { subject: `Anchorline pilot — daily report ${istDate}`, text, html: textToHtml(text) };
+  return { subject: `Anchorline pilot — daily report ${istDate}`, text, html: renderDailyHtml(d) };
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-/** Minimal HTML: the plain text, escaped, with http(s) URLs as links. */
-export function textToHtml(text: string): string {
-  const body = esc(text).replace(/\bhttps?:\/\/[^\s<>"]+/g, (u) => `<a href="${u}">${u}</a>`);
-  return `<!doctype html><html><body><pre style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;white-space:pre-wrap">${body}</pre></body></html>`;
-}
 
 // ---------- final report ----------
 export interface FinalReportData {
@@ -243,7 +237,7 @@ export function renderFinalReport(d: FinalReportData): { subject: string; text: 
   L.push("", `OPERATING COST — ${d.costs.label}`, ...costLines(d.costs));
   L.push("", "NOTES", "¹ Daily P&L = equity − broker's prior-close equity (last_equity), as % of last_equity.", `² Cumulative P&L = equity − $${usd(INITIAL)} initial capital, as % of $${usd(INITIAL)}.`, "Unknown values are shown as UNKNOWN, never estimated.");
   const text = L.join("\n");
-  return { subject: `Anchorline pilot — final report`, text, html: textToHtml(text) };
+  return { subject: `Anchorline pilot — final report`, text, html: renderFinalHtml(d) };
 }
 
 // ---------- SQL loaders ----------
@@ -410,5 +404,237 @@ export async function buildFinalReport(asOf: Date = new Date()): Promise<{ subje
     policyChanges: await policyChangesBetween(new Date(0), asOf),
     incidentsBySeverity: sev.map((s) => ({ severity: s.severity, count: Number(s.n) })),
     costs: await costsFor(start, asOf, `${dateIn(start, IST)} to ${dateIn(asOf, IST)} (IST)`, null),
+  });
+}
+
+// ---------- designed HTML (email-safe: tables + inline styles, no external assets) ----------
+// Same records and rules as the text version (which stays the plain-text alternative). Every value is escaped.
+const C = {
+  ink: "#0F172A", muted: "#64748B", line: "#E2E8F0", page: "#F1F5F9", card: "#FFFFFF", navy: "#0B1F3A", accent: "#0E7490",
+  green: "#15803D", greenBg: "#DCFCE7", red: "#B91C1C", redBg: "#FEE2E2", amber: "#92400E", amberBg: "#FEF3C7", blueBg: "#DBEAFE", blue: "#1D4ED8",
+};
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const commas = (s: string) => s.replace(/^(-?)(\d+)/, (_, m: string, i: string) => m + i.replace(/\B(?=(\d{3})+(?!\d))/g, ","));
+const $ = (v: string | null) => (v === null ? unknownHtml() : esc(`$${commas(usd(v))}`));
+const unknownHtml = () => `<span style="color:${C.muted};font-style:italic">UNKNOWN</span>`;
+const pnlHtml = (v: string | null, pctOf?: string | number) => {
+  if (v === null) return unknownHtml();
+  const d = D(v);
+  const col = d.isZero() ? C.ink : d.isNegative() ? C.red : C.green;
+  const pct = pctOf === undefined ? "" : ` (${esc(signedPct(v, pctOf))})`;
+  return `<span style="color:${col};font-weight:600">${esc(`${d.isNegative() ? "−" : "+"}$${commas(usd(d.abs()))}`)}${pct}</span>`;
+};
+const badge = (label: string, fg: string, bg: string) =>
+  `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:${bg};color:${fg};font-size:11px;font-weight:700;letter-spacing:.3px">${esc(label)}</span>`;
+const SEV: Record<string, [string, string]> = { critical: [C.red, C.redBg], high: [C.red, C.redBg], medium: [C.amber, C.amberBg], low: [C.muted, C.page] };
+const sevBadge = (s: string) => badge(s.toUpperCase(), ...(SEV[s] ?? [C.muted, C.page]));
+const link = (url: string | null, label: string) => (url ? `<a href="${esc(url)}" style="color:${C.accent}">${esc(label)}</a>` : unknownHtml());
+
+function tableHtml(head: string[], rows: string[][], alignRight: number[] = []): string {
+  const th = head.map((h, i) => `<th align="${alignRight.includes(i) ? "right" : "left"}" style="padding:8px 10px;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:${C.muted};border-bottom:1px solid ${C.line};font-weight:600">${esc(h)}</th>`).join("");
+  const tr = rows
+    .map((r, ri) => `<tr style="background:${ri % 2 ? "#F8FAFC" : C.card}">${r.map((c, i) => `<td align="${alignRight.includes(i) ? "right" : "left"}" style="padding:8px 10px;font-size:13px;color:${C.ink};border-bottom:1px solid ${C.line};vertical-align:top">${c}</td>`).join("")}</tr>`)
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${th ? `<tr>${th}</tr>` : ""}${tr}</table>`;
+}
+const more = (n: number, shown: number) => (n > shown ? `<p style="margin:6px 0 0;font-size:12px;color:${C.muted}">+${n - shown} more on the dashboard</p>` : "");
+const emptyNote = (s: string) => `<p style="margin:0;font-size:13px;color:${C.muted}">${esc(s)}</p>`;
+
+function sectionHtml(title: string, count: number | null, inner: string): string {
+  const n = count === null ? "" : ` <span style="color:${C.muted};font-weight:400">(${count})</span>`;
+  return `<tr><td style="padding:20px 24px 4px"><h2 style="margin:0 0 10px;font-size:15px;color:${C.navy};font-family:${FONT}">${esc(title)}${n}</h2>${inner}</td></tr>`;
+}
+
+function kpiTile(label: string, value: string, sub: string): string {
+  return `<td width="50%" style="padding:6px;vertical-align:top"><div style="border:1px solid ${C.line};border-radius:10px;padding:12px 14px;background:${C.card}">
+<div style="font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:${C.muted}">${esc(label)}</div>
+<div style="font-size:22px;font-weight:700;color:${C.ink};margin-top:4px">${value}</div>
+<div style="font-size:12px;color:${C.muted};margin-top:4px">${sub}</div></div></td>`;
+}
+
+function progressBar(done: number, target: number): string {
+  const pct = Math.max(0, Math.min(100, Math.round((done / target) * 100)));
+  const fill = pct > 0 ? `<td width="${pct}%" style="background:${C.accent};height:6px;font-size:0;line-height:0">&nbsp;</td>` : "";
+  const rest = pct < 100 ? `<td style="background:${C.line};height:6px;font-size:0;line-height:0">&nbsp;</td>` : "";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border-radius:3px;margin-top:6px"><tr>${fill}${rest}</tr></table>`;
+}
+
+function kpisHtml(s: Snapshot | null, completed: number, extra?: string): string {
+  const target = IMMUTABLE.completedTradeTarget;
+  const cum = s ? D(s.equity).minus(INITIAL).toString() : null;
+  const daily = s && s.last_equity !== null ? D(s.equity).minus(s.last_equity).toString() : null;
+  const tiles = [
+    kpiTile("Portfolio value", s ? $(s.equity) : unknownHtml(), s ? `Cash ${$(s.cash)} · invested ${$(s.long_market_value)}` : "No broker snapshot yet"),
+    kpiTile("Today", pnlHtml(daily, s?.last_equity ?? undefined), "vs previous close¹"),
+    kpiTile("Since start", pnlHtml(cum, INITIAL), `Started with ${esc(`$${commas(usd(INITIAL))}`)}²`),
+    kpiTile("Completed trades", `${completed} <span style="font-size:14px;color:${C.muted};font-weight:400">/ ${target}</span>`, `${extra ?? "Target for the pilot; trades are never forced"}${progressBar(completed, target)}`),
+  ];
+  return `<tr><td style="padding:12px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${tiles[0]}${tiles[1]}</tr><tr>${tiles[2]}${tiles[3]}</tr></table></td></tr>`;
+}
+
+function costTableHtml(c: CostSummary): string {
+  const rows: string[][] = [[`AI model calls <span style="color:${C.muted}">(${c.aiCalls})</span>`, esc(`$${D(c.aiUsd).toFixed(4)}`), "measured per call"]];
+  let total = D(c.aiUsd);
+  let unknown = 0;
+  const byCat = new Map(c.entries.map((e) => [e.category, e]));
+  const cats = [...COST_CATEGORIES, ...c.entries.map((e) => e.category).filter((k) => !COST_CATEGORIES.includes(k))];
+  for (const cat of cats) {
+    const e = byCat.get(cat);
+    const label = esc(cat.replace(/_/g, " "));
+    if (!e || e.amount_usd === null) {
+      unknown++;
+      rows.push([label, unknownHtml(), esc(e ? one(e.note, 60) : "not recorded")]);
+    } else {
+      total = total.plus(e.amount_usd);
+      rows.push([label, esc(`$${D(e.amount_usd).toFixed(2)}`), esc(`${e.basis}${e.note ? ` · ${one(e.note, 50)}` : ""}`)]);
+    }
+  }
+  rows.push([`<b>Total</b>`, `<b>${esc(`${unknown ? "≥ " : ""}$${total.toFixed(4)}`)}</b>`, unknown ? esc(`${unknown} cost${unknown === 1 ? "" : "s"} not yet known`) : ""]);
+  return tableHtml(["Item", "Amount", "Basis"], rows, [1]);
+}
+
+function shellHtml(o: { title: string; heading: string; dateLine: string; meta: string; status: string; preheader: string; rows: string; notes: string[] }): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.title)}</title></head>
+<body style="margin:0;padding:0;background:${C.page}">
+<div style="display:none;max-height:0;overflow:hidden">${esc(o.preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page}"><tr><td align="center" style="padding:24px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:${C.card};border:1px solid ${C.line};border-radius:14px;overflow:hidden;font-family:${FONT};color:${C.ink}">
+<tr><td style="background:${C.navy};padding:22px 24px">
+<div style="font-size:11px;letter-spacing:1.5px;color:#93C5FD;font-weight:700">ANCHORLINE CAPITAL · PAPER TRADING PILOT</div>
+<div style="font-size:22px;color:#FFFFFF;font-weight:700;margin-top:6px">${esc(o.heading)}</div>
+<div style="font-size:13px;color:#CBD5E1;margin-top:4px">${esc(o.dateLine)}</div></td></tr>
+<tr><td style="padding:14px 24px 0">${o.status}<div style="font-size:12px;color:${C.muted};margin-top:8px;line-height:1.5">${o.meta}</div></td></tr>
+${o.rows}
+<tr><td style="padding:20px 24px 22px"><div style="border-top:1px solid ${C.line};padding-top:12px;font-size:11px;color:${C.muted};line-height:1.6">${o.notes.map(esc).join("<br>")}</div></td></tr>
+</table>
+<div style="font-size:11px;color:${C.muted};margin-top:10px;font-family:${FONT}">Simulated money on an Alpaca paper account · real market prices</div>
+</td></tr></table></body></html>`;
+}
+
+const statusBanner = (text: string, fg: string, bg: string) =>
+  `<div style="background:${bg};color:${fg};border-radius:8px;padding:10px 12px;font-size:13px;font-weight:600">${esc(text)}</div>`;
+
+function pilotStatus(asOf: Date): string {
+  const end = zonedToUtc(IMMUTABLE.pilotEndSession, IMMUTABLE.pilotEndFlatEt, ET);
+  if (asOf < pilotStartUtc())
+    return statusBanner(`Pilot not started yet · trading begins ${IMMUTABLE.pilotStartSession} (09:30 ET / 20:00 IST) · must be flat by ${IMMUTABLE.pilotEndSession} ${IMMUTABLE.pilotEndFlatEt} ET`, C.amber, C.amberBg);
+  if (asOf > end) return statusBanner("Pilot finished · positions closed by the final deadline", C.blue, C.blueBg);
+  return statusBanner(`Pilot in progress · must be flat by ${IMMUTABLE.pilotEndSession} ${IMMUTABLE.pilotEndFlatEt} ET`, C.green, C.greenBg);
+}
+
+const NOTES = [
+  "¹ Today = equity − broker's prior-close equity (last_equity), as % of last_equity.",
+  `² Since start = equity − $${commas(usd(INITIAL))} initial capital, as % of that capital.`,
+  "Unknown values are shown as UNKNOWN, never estimated. Built only from recorded data; no AI writes this report.",
+];
+
+export function renderDailyHtml(d: DailyReportData): string {
+  const pilotStarted = d.asOf >= pilotStartUtc();
+  const istDate = dateIn(d.asOf, IST);
+  const rows: string[] = [kpisHtml(d.snapshot, d.completedTotal)];
+
+  const trades = d.trades.length
+    ? tableHtml(
+        ["Side", "Stock", "Qty", "Price", "Time", "Why"],
+        d.trades.slice(0, 12).map((t) => [
+          t.side === "buy" ? badge("BUY", C.blue, C.blueBg) : badge("SELL", C.amber, C.amberBg),
+          `<b>${esc(t.symbol)}</b>`,
+          esc(qty(t.qty)),
+          $(t.avg_price),
+          esc(fmtEt(new Date(t.at))),
+          t.side === "sell" ? esc(`Exit: ${t.exit_reason ?? "UNKNOWN"}`) : `${esc(one(t.rationale) || "reason UNKNOWN")}<br>${link(t.news_url, "Source news")}`,
+        ]),
+        [2, 3],
+      ) + more(d.trades.length, 12)
+    : `<div style="background:${C.page};border-radius:8px;padding:10px 12px"><div style="font-size:13px;font-weight:600;margin-bottom:4px">No trades — why</div><ul style="margin:0;padding-left:18px;font-size:13px;color:${C.ink};line-height:1.5">${noTradesWhy(d, pilotStarted).map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div>`;
+  rows.push(sectionHtml("Trades since the last report", d.trades.length, trades));
+
+  rows.push(
+    sectionHtml(
+      "Completed trades since the last report",
+      d.closed.length,
+      d.closed.length
+        ? tableHtml(["Stock", "Qty", "Bought → sold", "Result", "Exit"], d.closed.slice(0, 10).map((c) => [`<b>${esc(c.symbol)}</b>`, esc(qty(c.entry_qty)), `${$(c.entry_avg_price)} → ${$(c.exit_avg_price)}`, pnlHtml(c.realized_pnl), esc(c.exit_reason ?? "UNKNOWN")]), [1, 3]) + more(d.closed.length, 10)
+        : emptyNote("None."),
+    ),
+  );
+
+  rows.push(
+    sectionHtml(
+      "Open positions",
+      d.open.length,
+      d.open.length
+        ? tableHtml(["Stock", "Qty", "Bought at", "Sell by"], d.open.slice(0, 10).map((o) => [`<b>${esc(o.symbol)}</b>`, esc(qty(o.qty)), $(o.entry_avg_price), esc(o.deadline_at ? fmtEt(new Date(o.deadline_at)) : "UNKNOWN")]), [1, 2]) + more(d.open.length, 10)
+        : emptyNote("None."),
+    ),
+  );
+
+  const emails = d.emails.length ? `<p style="margin:8px 0 0;font-size:12px;color:${C.muted}">Inbound email: ${esc(d.emails.map((e) => `${e.count} ${e.status}`).join(", "))}. Unauthenticated mail is quarantined and never acted on.</p>` : "";
+  rows.push(
+    sectionHtml(
+      "Policy changes",
+      d.policyChanges.length,
+      (d.policyChanges.length ? tableHtml(["Version", "Effective", "Change"], d.policyChanges.slice(0, 5).map((p) => [badge(`v${p.version}`, C.accent, "#CFFAFE"), esc(when(p.effective_at)), esc(one(p.reason, 140))])) + more(d.policyChanges.length, 5) : emptyNote("None.")) + emails,
+    ),
+  );
+
+  rows.push(
+    sectionHtml(
+      "Notable incidents",
+      d.incidentTotal,
+      d.incidents.length ? tableHtml(["Level", "Time", "What happened"], d.incidents.slice(0, 5).map((i) => [sevBadge(i.severity), esc(fmtEt(new Date(i.at))), `<b>${esc(i.kind)}</b><br>${esc(one(i.message, 120))}`])) + more(d.incidents.length, 5) : emptyNote("None at medium severity or above."),
+    ),
+  );
+
+  rows.push(sectionHtml(`Running cost · ${d.costs.label}`, null, costTableHtml(d.costs)));
+
+  const period = d.periodStart ? `since the previous report at ${when(d.periodStart.toISOString())}` : "since records began (first report)";
+  return shellHtml({
+    title: `Anchorline pilot — daily report ${istDate}`,
+    heading: "Daily report",
+    dateLine: `${istDate} (IST) · generated ${fmtIst(d.asOf)} / ${fmtEt(d.asOf)}`,
+    meta: esc(`Period: ${period} → now · Policy in force: ${d.policyVersion === null ? "UNKNOWN" : `v${d.policyVersion}`}`) + (d.snapshot ? `<br>${esc(`Account figures from the broker snapshot at ${when(d.snapshot.taken_at)}`)}` : ""),
+    status: pilotStatus(d.asOf),
+    preheader: d.snapshot ? `Portfolio $${commas(usd(d.snapshot.equity))} · ${d.trades.length} trade(s) since the last report · ${d.completedTotal}/${IMMUTABLE.completedTradeTarget} completed` : "Daily pilot report",
+    rows: rows.join("\n"),
+    notes: NOTES,
+  });
+}
+
+export function renderFinalHtml(d: FinalReportData): string {
+  const realized = d.closedAll.reduce((a, c) => (c.realized_pnl === null ? a : a.plus(c.realized_pnl)), D(0));
+  const unknownPnl = d.closedAll.filter((c) => c.realized_pnl === null).length;
+  const wins = d.closedAll.filter((c) => c.realized_pnl !== null && D(c.realized_pnl).gt(0)).length;
+  const met = d.closedAll.length >= IMMUTABLE.completedTradeTarget;
+  const rows: string[] = [kpisHtml(d.snapshot, d.closedAll.length, `${wins} won · ${met ? "target met" : `${IMMUTABLE.completedTradeTarget - d.closedAll.length} short; trades were not forced`}`)];
+  rows.push(
+    sectionHtml(
+      "Realized result on completed trades",
+      null,
+      `<div style="font-size:20px">${pnlHtml(realized.toString())}</div>${unknownPnl ? `<p style="margin:4px 0 0;font-size:12px;color:${C.muted}">${unknownPnl} trade(s) with UNKNOWN result excluded</p>` : ""}`,
+    ),
+  );
+  rows.push(
+    sectionHtml(
+      "All completed trades",
+      d.closedAll.length,
+      d.closedAll.length
+        ? tableHtml(["Closed", "Stock", "Qty", "Bought → sold", "Result", "Exit"], d.closedAll.map((c) => [esc(fmtEt(new Date(c.closed_at))), `<b>${esc(c.symbol)}</b>`, esc(qty(c.entry_qty)), `${$(c.entry_avg_price)} → ${$(c.exit_avg_price)}`, pnlHtml(c.realized_pnl), esc(c.exit_reason ?? "UNKNOWN")]), [2, 4])
+        : emptyNote("None."),
+    ),
+  );
+  rows.push(sectionHtml("Positions still open", d.open.length, d.open.length ? tableHtml(["Stock", "Qty", "Deadline"], d.open.map((o) => [`<b>${esc(o.symbol)}</b>`, esc(qty(o.qty)), esc(o.deadline_at ? fmtEt(new Date(o.deadline_at)) : "UNKNOWN")]), [1]) : emptyNote("None — the portfolio is flat.")));
+  rows.push(sectionHtml("Policy changes", d.policyChanges.length, d.policyChanges.length ? tableHtml(["Version", "Effective", "Change"], d.policyChanges.map((p) => [badge(`v${p.version}`, C.accent, "#CFFAFE"), esc(when(p.effective_at)), esc(one(p.reason, 140))])) : emptyNote("None.")));
+  rows.push(sectionHtml("Incidents", null, d.incidentsBySeverity.length ? d.incidentsBySeverity.map((i) => `${sevBadge(i.severity)} <span style="font-size:13px;margin-right:10px">${i.count}</span>`).join(" ") : emptyNote("None.")));
+  rows.push(sectionHtml(`Running cost · ${d.costs.label}`, null, costTableHtml(d.costs)));
+  return shellHtml({
+    title: "Anchorline pilot — final report",
+    heading: "Final report",
+    dateLine: `${IMMUTABLE.pilotStartSession} to ${IMMUTABLE.pilotEndSession} · generated ${fmtIst(d.asOf)} / ${fmtEt(d.asOf)}`,
+    meta: d.snapshot ? esc(`Account figures from the broker snapshot at ${when(d.snapshot.taken_at)}`) : "",
+    status: pilotStatus(d.asOf),
+    preheader: `Final result: ${d.closedAll.length} completed trades`,
+    rows: rows.join("\n"),
+    notes: NOTES,
   });
 }

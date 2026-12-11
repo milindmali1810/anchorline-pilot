@@ -126,3 +126,29 @@ describe("daily report rendering", () => {
     expect(r.text).toMatch(/None \(flat\)/);
   });
 });
+
+describe("designed HTML report", () => {
+  const snap = (equity: string, last: string) => ({ taken_at: "2026-12-15T20:00:00Z", equity, cash: "90000", long_market_value: "10000", last_equity: last });
+
+  it("shows gains in green, losses in red, with thousands separators", () => {
+    const up = renderDailyReport(base({ asOf: new Date("2026-12-15T13:30:00Z"), snapshot: snap("101250.50", "100000") })).html;
+    expect(up).toContain("$101,250.50");
+    expect(up).toMatch(/color:#15803D;font-weight:600">\+\$1,250\.50 \(\+1\.25%\)/);
+    expect(up).toContain("Pilot in progress");
+    const down = renderDailyReport(base({ asOf: new Date("2026-12-15T13:30:00Z"), snapshot: snap("99000", "100000") })).html;
+    expect(down).toMatch(/color:#B91C1C;font-weight:600">−\$1,000\.00 \(-1\.00%\)/);
+  });
+
+  it("before the pilot shows the amber not-started banner and UNKNOWN without a snapshot", () => {
+    const h = renderDailyReport(base()).html;
+    expect(h).toContain("Pilot not started yet");
+    expect(h).toContain("UNKNOWN");
+  });
+
+  it("final report renders as designed HTML", () => {
+    const h = renderFinalReport({ asOf: new Date("2026-12-18T21:00:00Z"), snapshot: null, closedAll: [], open: [], policyChanges: [], incidentsBySeverity: [], costs: { label: "whole pilot", aiUsd: "0", aiCalls: 0, entries: [] } }).html;
+    expect(h).toContain("Final report");
+    expect(h).toContain("Pilot finished");
+    expect(h).toContain("the portfolio is flat");
+  });
+});
