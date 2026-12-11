@@ -5,7 +5,9 @@ name: backup-tick
 
 on:
   schedule:
-    - cron: "*/5 13-21 * * 1-5" # every 5 min, 13:00–21:55 UTC, Mon–Fri (US regular hours in Dec = 14:30–21:00 UTC)
+    # every 5 min at :02, :07 … :57, 13:02–21:57 UTC, Mon–Fri (US regular hours in Dec = 14:30–21:00 UTC).
+    # Off the :00/:05 marks on purpose: GitHub drops or delays schedules most at the top of the hour.
+    - cron: "2-57/5 13-21 * * 1-5"
   workflow_dispatch:
 
 permissions: {}

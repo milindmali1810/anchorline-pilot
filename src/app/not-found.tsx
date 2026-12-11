@@ -6,10 +6,10 @@ export default function NotFound() {
       <p className="font-serif text-[20px] leading-6 font-semibold">Anchorline</p>
       <h1 className="mt-6 font-serif text-[24px] leading-[30px] font-semibold">This page does not exist</h1>
       <p className="mt-3 text-ink-2">
-        The address may be mistyped. If you were given an access link, open it again exactly as it was sent to you.
+        The address may be mistyped, or the trade it points to does not exist.
       </p>
       <p className="mt-6">
-        <Link href="/">About the pilot</Link>
+        <Link href="/">Go to the dashboard</Link>
       </p>
     </main>
   );
