@@ -8,7 +8,7 @@ import { q, withTx } from "@/lib/db";
 import { checkSenderAuth, type AuthCheckResult } from "./auth";
 import { parseEmail } from "./content";
 import { policyAckKey, sendEmail, type SendResult } from "./smtp";
-import { fetchNewMessages } from "./imap";
+import { fetchNewMessages, mailboxPosition } from "./imap";
 import { evaluateChange, type ChangeEvaluation } from "@/policy/change";
 import { interpretEmail, type Interpretation } from "@/policy/interpret";
 import { createVersionTx, currentPolicy } from "@/policy/store";
@@ -268,10 +268,12 @@ export function defaultDeps(): InboundDeps {
 export async function pollInbox(deps: InboundDeps = defaultDeps()): Promise<InboundOutcome[]> {
   const rows = await q<{ value: { uidValidity: string; lastUid: number } }>("select value from system_state where key = 'mail_cursor'");
   const cursor = rows[0]?.value ?? { uidValidity: "", lastUid: 0 };
-  let fetched = await fetchNewMessages(cursor.lastUid);
-  // UIDVALIDITY changed → UIDs were reset; restart from 0 (Message-ID dedupe prevents re-processing).
-  if (cursor.uidValidity && fetched.uidValidity !== cursor.uidValidity) fetched = await fetchNewMessages(0);
-  let lastUid = fetched.uidValidity === cursor.uidValidity ? cursor.lastUid : 0;
+  // A fresh cursor starts at the end of the mailbox: mail already there (possibly unrelated, personal mail) is never
+  // ingested, stored or shown. The same applies if UIDVALIDITY changes (UIDs were reset) — logged as an incident.
+  if (!cursor.uidValidity) return baselineCursor(deps, "first poll");
+  const fetched = await fetchNewMessages(cursor.lastUid);
+  if (fetched.uidValidity !== cursor.uidValidity) return baselineCursor(deps, "UIDVALIDITY changed");
+  let lastUid = cursor.lastUid;
   const out: InboundOutcome[] = [];
   for (const m of fetched.messages) {
     if (m.uid <= lastUid) continue;
@@ -281,11 +283,22 @@ export async function pollInbox(deps: InboundDeps = defaultDeps()): Promise<Inbo
       out.push(await processInbound(m.source, m.uid, deps)); // throws on infra failure → cursor not advanced
     }
     lastUid = m.uid;
-    await q(
-      `insert into system_state (key, value, updated_at) values ('mail_cursor', $1, now())
-       on conflict (key) do update set value = excluded.value, updated_at = now()`,
-      [JSON.stringify({ uidValidity: fetched.uidValidity, lastUid })],
-    );
+    await saveCursor(fetched.uidValidity, lastUid);
   }
   return out;
+}
+
+async function saveCursor(uidValidity: string, lastUid: number): Promise<void> {
+  await q(
+    `insert into system_state (key, value, updated_at) values ('mail_cursor', $1, now())
+     on conflict (key) do update set value = excluded.value, updated_at = now()`,
+    [JSON.stringify({ uidValidity, lastUid })],
+  );
+}
+
+async function baselineCursor(deps: InboundDeps, why: string): Promise<InboundOutcome[]> {
+  const pos = await mailboxPosition();
+  await saveCursor(pos.uidValidity, pos.lastUid);
+  await deps.repo.incident("low", "mail_cursor_baselined", `Inbox cursor set to uid ${pos.lastUid} (${why}); ${pos.exists} earlier message(s) not ingested`, pos);
+  return [];
 }

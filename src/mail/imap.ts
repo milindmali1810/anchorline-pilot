@@ -50,3 +50,18 @@ export async function fetchNewMessages(sinceUid: number, env: Record<string, str
     await client.logout().catch(() => client.close());
   }
 }
+
+/** Where the inbox currently ends (no message is fetched). Used to start a fresh cursor at the end of the mailbox. */
+export async function mailboxPosition(env: Record<string, string | undefined> = process.env): Promise<{ uidValidity: string; lastUid: number; exists: number }> {
+  const user = env.MAIL_ADDRESS;
+  const pass = env.MAIL_APP_PASSWORD;
+  if (!user || !pass) throw new Error("MAIL_ADDRESS / MAIL_APP_PASSWORD not set");
+  const client = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user, pass }, logger: false });
+  await client.connect();
+  try {
+    const box = await client.mailboxOpen("INBOX", { readOnly: true });
+    return { uidValidity: String(box.uidValidity), lastUid: Math.max(0, Number(box.uidNext) - 1), exists: box.exists };
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+}
