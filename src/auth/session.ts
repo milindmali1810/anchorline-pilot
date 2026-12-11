@@ -2,6 +2,7 @@
 // Cookie = base64url(JSON payload) + "." + HMAC-SHA256 signature. Server-side only.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { Role, type Session } from "@/contracts/trading";
 
 export const SESSION_COOKIE = "al_session";
@@ -41,7 +42,9 @@ export function decodeSession(token: string | undefined): Session | null {
 }
 
 export async function getSession(): Promise<Session | null> {
-  return decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  await io(); // decodeSession reads the clock (expiry); keep it out of the prerendered shell (Cache Components)
+  return decodeSession(token);
 }
 
 export const sessionCookieOptions = {
