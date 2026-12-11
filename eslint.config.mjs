@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent worktrees (each is a full checkout with its own node_modules).
+    ".claude/**",
   ]),
 ]);
 
