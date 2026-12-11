@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GEMINI_PRICING_REF, PRICING_REF, budgetDayStart, checkAiBudget, computeCostUsd, dailyBudgetUsd, recordUsage } from "@/intel/usage";
+import { GEMINI_PRICING_REF, PRICING_REF, budgetDayStart, checkAiBudget, computeCostUsd, dailyBudgetUsd, dailyCallCap, quotaDayStart, recordUsage } from "@/intel/usage";
 import { geminiUsage } from "@/intel/gemini";
 import { FakeDb } from "./fakeDb";
 
@@ -74,5 +74,30 @@ describe("AI daily budget", () => {
     expect(await checkAiBudget({ now, budgetUsd: "0.5", db: db.query })).toMatchObject({ ok: true, spentUsd: "0.4" });
     db.usage.push({ at: "2026-12-14T16:00:00.000Z", cost_usd: "0.1" });
     expect(await checkAiBudget({ now, budgetUsd: "0.5", db: db.query })).toMatchObject({ ok: false, reason: "ai_budget_exhausted" });
+  });
+});
+
+describe("daily assessment call cap (free tier, owner decision 2026-12-11)", () => {
+  const now = new Date("2026-12-15T18:00:00Z"); // 10:00 PST
+
+  it("defaults to 280 and fails closed on a malformed value", () => {
+    expect(dailyCallCap({})).toBe(280);
+    expect(dailyCallCap({ AI_DAILY_CALL_CAP: "150" })).toBe(150);
+    expect(dailyCallCap({ AI_DAILY_CALL_CAP: "lots" })).toBe(0);
+    expect(dailyCallCap({ AI_DAILY_CALL_CAP: "-1" })).toBe(0);
+  });
+
+  it("counts the Pacific day, when Google resets its daily limit", () => {
+    expect(quotaDayStart(now).toISOString()).toBe("2026-12-15T08:00:00.000Z");
+  });
+
+  it("stops new assessments at the cap, counting only today's assessment calls", async () => {
+    const db = new FakeDb();
+    db.usage.push({ at: "2026-12-15T07:59:00.000Z", purpose: "assess:v1", cost_usd: "0" }); // previous Pacific day
+    db.usage.push({ at: "2026-12-15T09:00:00.000Z", purpose: "policy:v1", cost_usd: "0" }); // policy email: not capped
+    db.usage.push({ at: "2026-12-15T09:00:00.000Z", purpose: "assess:v1", cost_usd: "0" });
+    expect(await checkAiBudget({ now, budgetUsd: "3", callCap: 2, db: db.query })).toMatchObject({ ok: true, callsToday: 1 });
+    db.usage.push({ at: "2026-12-15T10:00:00.000Z", purpose: "assess:v1", cost_usd: "0" });
+    expect(await checkAiBudget({ now, budgetUsd: "3", callCap: 2, db: db.query })).toMatchObject({ ok: false, callsToday: 2, reason: "ai_daily_call_cap" });
   });
 });

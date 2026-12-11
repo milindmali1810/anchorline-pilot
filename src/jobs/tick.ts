@@ -756,7 +756,12 @@ async function entriesPhase(r: Run): Promise<PhaseResult> {
   if (st.haltedSymbols === null) return skipped("halt list unavailable (fail closed)");
   if (!r.canAct("new", ENTRY_RESERVE_MS)) return skipped(r.sum.stopped!);
   const budget = await deps.checkAiBudget(now);
-  if (!budget.ok) return skipped(`AI budget exhausted (${budget.spentUsd}/${budget.budgetUsd} USD)`);
+  if (!budget.ok)
+    return skipped(
+      budget.reason === "ai_daily_call_cap"
+        ? `AI daily call cap reached (${budget.callsToday}/${budget.callCap})`
+        : `AI budget exhausted (${budget.spentUsd}/${budget.budgetUsd} USD)`,
+    );
 
   const client = b.client;
   const active = await deps.listActivePositions();
@@ -769,7 +774,14 @@ async function entriesPhase(r: Run): Promise<PhaseResult> {
   });
   const theta = effectiveThreshold(params, planner);
   const sel = await deps.selectEvents(now);
-  const picked = sel.eligible.slice(0, opts.maxAssessPerTick);
+  // Most promising first, since the daily call cap leaves some news unassessed on busy days:
+  // more credible source first, then newest (most edge left).
+  const cred = new Map<string, number>();
+  for (const s of new Set(sel.eligible.map((e) => e.event.sourceId))) cred.set(s, (await deps.sourceCredibility(s)) ?? 0);
+  const ranked = [...sel.eligible].sort(
+    (a, b) => (cred.get(b.event.sourceId) ?? 0) - (cred.get(a.event.sourceId) ?? 0) || Date.parse(b.event.publishedAt) - Date.parse(a.event.publishedAt),
+  );
+  const picked = ranked.slice(0, opts.maxAssessPerTick);
   const days = M.tradingDays(st.calendar);
   const outcomes: Record<string, unknown>[] = [];
 

@@ -140,3 +140,6 @@ Director amendments (integration constraints):
 All specialist inputs received. This document is ready for owner approval.
 - Strategy and risk parameters
 - Design system
+
+### D5 addendum — free-tier call cap (2026-12-11, owner decision)
+The owner chose to stay on the Gemini free tier rather than enable billing or spread load over several keys (keys in one project share its quota, and rotating projects to get around limits risks breaking Google's terms). The system makes at most **280 assessment calls a day** (`AI_DAILY_CALL_CAP`, counted per Pacific day because that is when Google resets the daily limit), leaving headroom under the 300-a-day limit. Eligible news is ranked by source credibility, then newest first, so on busy days the lower-ranked items go unassessed. Policy-email interpretation runs on a different model and is not capped. The dollar budget (`AI_DAILY_BUDGET_USD`) still applies.

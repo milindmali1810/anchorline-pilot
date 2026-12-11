@@ -352,7 +352,7 @@ function worldDeps(w: World, over: Partial<TickDeps>): TickDeps {
       return [];
     },
     async checkAiBudget() {
-      return { ok: w.budgetOk, spentUsd: w.budgetOk ? "0.10" : "3.00", budgetUsd: "3.00", reason: w.budgetOk ? null : "ai_budget_exhausted" };
+      return { ok: w.budgetOk, spentUsd: w.budgetOk ? "0.10" : "3.00", budgetUsd: "3.00", callsToday: 0, callCap: 280, reason: w.budgetOk ? null : "ai_budget_exhausted" };
     },
     async selectEvents() {
       log("selectEvents");

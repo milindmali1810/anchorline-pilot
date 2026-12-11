@@ -228,7 +228,7 @@ export async function assessEvent(ev: StoredEvent, opts: AssessOpts): Promise<As
 
   // 4. Budget guard (new assessments only).
   const budget = await checkAiBudget({ now: opts.now, budgetUsd: opts.budgetUsd, db });
-  if (!budget.ok) return empty("ai_budget_exhausted");
+  if (!budget.ok) return empty(budget.reason ?? "ai_budget_exhausted");
 
   const fields = articleFields(ev);
   const heuristicInjection = fields.some(detectInjection);

@@ -142,17 +142,54 @@ export function dailyBudgetUsd(env: Record<string, string | undefined> = process
   }
 }
 
+/**
+ * OWNER DECISION (2026-12-11): stay on the Gemini free tier and make at most this many assessment calls a day, so
+ * the key's requests-per-day limit is never hit; on busy days lower-ranked news is simply not assessed.
+ * Override with AI_DAILY_CALL_CAP. Policy-email interpretation uses another model and is not capped.
+ */
+export const DEFAULT_AI_DAILY_CALL_CAP = 280;
+
+/** Daily cap on assessment calls. A malformed value fails closed (0 ⇒ no new assessments). */
+export function dailyCallCap(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.AI_DAILY_CALL_CAP?.trim();
+  if (!raw) return DEFAULT_AI_DAILY_CALL_CAP;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/** Google resets the free tier's daily request count at midnight Pacific, so the call cap counts that day. */
+export const QUOTA_TZ = "America/Los_Angeles";
+export function quotaDayStart(now: Date): Date {
+  return zonedToUtc(dateIn(now, QUOTA_TZ), "00:00", QUOTA_TZ);
+}
+
+export async function assessCallsToday(now: Date = new Date(), db: Query = defaultQuery): Promise<number> {
+  const rows = await db<{ n: number | string }>(
+    `select count(*)::int as n from ai_usage where purpose like 'assess:%' and at >= $1`,
+    [quotaDayStart(now).toISOString()],
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
 export interface BudgetCheck {
   ok: boolean;
   spentUsd: string;
   budgetUsd: string;
-  reason: "ai_budget_exhausted" | null;
+  callsToday: number;
+  callCap: number;
+  reason: "ai_budget_exhausted" | "ai_daily_call_cap" | null;
 }
 
-/** Guard for NEW assessments only. Never call this on exit, risk or reporting paths. */
-export async function checkAiBudget(opts: { now?: Date; budgetUsd?: Decimal.Value; db?: Query } = {}): Promise<BudgetCheck> {
+/** Guard for NEW assessments only (dollar budget and daily call cap). Never call this on exit, risk or reporting paths. */
+export async function checkAiBudget(
+  opts: { now?: Date; budgetUsd?: Decimal.Value; callCap?: number; db?: Query } = {},
+): Promise<BudgetCheck> {
+  const now = opts.now ?? new Date();
+  const db = opts.db ?? defaultQuery;
   const budget = opts.budgetUsd !== undefined ? D(opts.budgetUsd) : dailyBudgetUsd();
-  const spent = await spentToday(opts.now ?? new Date(), opts.db ?? defaultQuery);
-  const ok = spent.lt(budget);
-  return { ok, spentUsd: spent.toFixed(), budgetUsd: budget.toFixed(), reason: ok ? null : "ai_budget_exhausted" };
+  const cap = opts.callCap ?? dailyCallCap();
+  const spent = await spentToday(now, db);
+  const calls = await assessCallsToday(now, db);
+  const reason = !spent.lt(budget) ? "ai_budget_exhausted" : calls >= cap ? "ai_daily_call_cap" : null;
+  return { ok: reason === null, spentUsd: spent.toFixed(), budgetUsd: budget.toFixed(), callsToday: calls, callCap: cap, reason };
 }

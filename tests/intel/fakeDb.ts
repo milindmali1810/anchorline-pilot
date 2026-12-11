@@ -61,6 +61,10 @@ export class FakeDb {
       const total = this.usage.filter((u) => Date.parse(u.at as string) >= since).reduce((s, u) => s + Number(u.cost_usd), 0);
       return [{ total: String(total) }];
     }
+    if (sql.startsWith("select count(*)::int as n from ai_usage where purpose like 'assess:%'")) {
+      const since = Date.parse(p[0] as string);
+      return [{ n: this.usage.filter((u) => Date.parse(u.at as string) >= since && String(u.purpose).startsWith("assess:")).length }] as never[];
+    }
     if (sql.startsWith("insert into ai_usage")) {
       const id = randomUUID();
       this.usage.push({ id, at: p[0], model: p[1], purpose: p[2], input_tokens: p[3], output_tokens: p[4], cache_read_tokens: p[5], cache_write_tokens: p[6], cost_usd: p[7], pricing_ref: p[8], request_id: p[9] });
