@@ -9,8 +9,13 @@ import { z } from "zod";
 import { IMMUTABLE, EVENT_TYPES, type PolicyParams } from "@/contracts/policy";
 import { D } from "@/lib/money";
 import { q } from "@/lib/db";
+import { ThinkingLevel } from "@google/genai";
+import { type GeminiClient, geminiEnabled, geminiJsonSchema, geminiUsage, getGeminiClient, readGeminiReply } from "@/intel/gemini";
+import { GEMINI_PRICING_REF, PRICING, computeCostUsd } from "@/intel/usage";
 
 export const INTERPRET_MODEL = "claude-sonnet-5-5";
+/** Stronger stable Flash for the rare, safety-critical policy email (DECISIONS D5, Gemini switch). */
+export const INTERPRET_GEMINI_MODEL = "gemini-3.8-flash";
 export const INTERPRET_PROMPT_VERSION = "policy-email-v1";
 export const PRICING_REF = "claude-api skill model table cached 2026-11-03";
 // USD per million tokens for claude-sonnet-5-5 (cache write = 1.25 × input for the 5-min TTL).
@@ -187,7 +192,47 @@ export async function recordUsage(u: UsageRecord): Promise<void> {
 
 export interface InterpretDeps {
   client?: Pick<Anthropic, "messages">;
+  /** Gemini client; when omitted, Gemini is used iff GEMINI_API_KEY is set and no Anthropic `client` was given. */
+  gemini?: GeminiClient;
   record?: (u: UsageRecord) => Promise<void>;
+  now?: () => Date;
+}
+
+/** Gemini path: same prompts, no tools, strict JSON; the reply is still parsed by parseInterpretation. */
+async function interpretWithGemini(
+  client: GeminiClient,
+  record: (u: UsageRecord) => Promise<void>,
+  at: Date,
+  system: string,
+  user: string,
+): Promise<Interpretation> {
+  const res = await client.models.generateContent({
+    model: INTERPRET_GEMINI_MODEL,
+    contents: user,
+    config: {
+      systemInstruction: system,
+      maxOutputTokens: 4000,
+      responseMimeType: "application/json",
+      responseJsonSchema: geminiJsonSchema(ApiOutput),
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM }, // the model's default; mirrors Sonnet effort "medium"
+    },
+  });
+  const u = geminiUsage(res.usageMetadata);
+  await record({
+    model: INTERPRET_GEMINI_MODEL, // price by the requested model id
+    purpose: `policy_email:${INTERPRET_PROMPT_VERSION}`,
+    input_tokens: u.input_tokens,
+    output_tokens: u.output_tokens,
+    cache_read_tokens: u.cache_read_input_tokens ?? 0,
+    cache_write_tokens: 0,
+    cost_usd: computeCostUsd(INTERPRET_GEMINI_MODEL, u, at).toFixed(8),
+    pricing_ref: PRICING[INTERPRET_GEMINI_MODEL].ref ?? GEMINI_PRICING_REF,
+    request_id: res.responseId ?? null,
+  });
+  const r = readGeminiReply(res);
+  if (r.failure === "blocked") throw new InterpretError("model declined to interpret the email");
+  if (r.failure === "truncated") throw new InterpretError("model output truncated");
+  return parseInterpretation(r.text);
 }
 
 /** Call the model. Throws InterpretError on refusal, truncation or invalid output (policy then stays unchanged). */
@@ -195,9 +240,14 @@ export async function interpretEmail(
   input: { subject: string; body: string; current: PolicyParams },
   deps: InterpretDeps = {},
 ): Promise<Interpretation> {
-  const client = deps.client ?? new Anthropic();
   const record = deps.record ?? recordUsage;
   const nonce = randomBytes(9).toString("hex");
+  const gemini = deps.gemini ?? (deps.client ? null : geminiEnabled() ? getGeminiClient() : null);
+  if (gemini) {
+    const user = buildUserPrompt(input.current, input.subject, input.body, nonce);
+    return interpretWithGemini(gemini, record, (deps.now ?? (() => new Date()))(), buildSystemPrompt(), user);
+  }
+  const client = deps.client ?? new Anthropic();
   const res = await client.messages.create({
     model: INTERPRET_MODEL,
     max_tokens: 4000,
