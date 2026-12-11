@@ -125,6 +125,14 @@ export function defaultTickDeps(opts: { env?: Env; clientFactory?: ClientFactory
     fetchHalts: (now) => fetchHalts({ now }),
 
     checkAiBudget: (now) => checkAiBudget({ now }),
+    raiseIncident: async (severity, kind, message, detail) => {
+      await q(
+        `insert into incidents (severity, kind, message, detail)
+         select $1, $2, $3, $4::jsonb
+         where not exists (select 1 from incidents where kind = $2 and at > now() - interval '1 hour')`,
+        [severity, kind, message.slice(0, 500), JSON.stringify(detail ?? null)],
+      );
+    },
     selectEvents: (now) => selectEventsForAssessment(now),
     assessEvent: (ev, o) => assessEvent(ev, { now: o.now, candidates: o.candidates }),
     async clusterInfo(dedupeKey) {

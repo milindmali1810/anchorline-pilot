@@ -351,6 +351,9 @@ function worldDeps(w: World, over: Partial<TickDeps>): TickDeps {
       log("fetchHalts");
       return [];
     },
+    async raiseIncident(severity, kind) {
+      log(`raiseIncident:${severity}:${kind}`);
+    },
     async checkAiBudget() {
       return { ok: w.budgetOk, spentUsd: w.budgetOk ? "0.10" : "3.00", budgetUsd: "3.00", callsToday: 0, callCap: 280, reason: w.budgetOk ? null : "ai_budget_exhausted" };
     },

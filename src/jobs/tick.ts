@@ -116,6 +116,8 @@ export interface TickDeps {
   fetchHalts(now: Date): Promise<TradeHalt[]>;
   // intel + candidates
   checkAiBudget(now: Date): Promise<BudgetCheck>;
+  /** Record an incident unless one of the same kind was recorded in the last hour (no flooding). */
+  raiseIncident(severity: "critical" | "high" | "medium" | "low", kind: string, message: string, detail: unknown): Promise<void>;
   selectEvents(now: Date): Promise<Selection>;
   assessEvent(ev: StoredEvent, opts: { now: Date; candidates: string[] }): Promise<AssessResult>;
   clusterInfo(dedupeKey: string): Promise<{ firstSeen: string; sources: string[] }>;
@@ -226,6 +228,8 @@ interface Run {
 }
 
 const msg = (e: unknown) => redact(e instanceof Error ? e.message : String(e)).slice(0, 300);
+/** Gemini (Google) refused the call because a quota/rate limit was reached. Google's message names the limit. */
+const isAiRateLimited = (e: unknown) => /RESOURCE_EXHAUSTED/.test(e instanceof Error ? e.message : String(e));
 const skipped = (detail: string): PhaseResult => ({ status: "skipped", detail });
 
 async function phase(r: Run, name: PhaseName, fn: () => Promise<PhaseResult>): Promise<void> {
@@ -956,6 +960,14 @@ async function entriesPhase(r: Run): Promise<PhaseResult> {
       if (opened.submit.error) o.error = opened.submit.error.slice(0, 160);
     } catch (e) {
       o.error = msg(e);
+      if (isAiRateLimited(e)) {
+        // Stop assessing this tick; keep Google's full message (it states which limit and its value).
+        await deps.raiseIncident("medium", "ai_rate_limited", "Gemini refused an assessment: rate or daily limit reached", {
+          event: event.id,
+          error: redact(e instanceof Error ? e.message : String(e)).slice(0, 1500),
+        });
+        break;
+      }
     }
   }
   return {

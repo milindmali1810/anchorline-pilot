@@ -205,6 +205,18 @@ describe("tick: entry gating", () => {
 });
 
 describe("tick: entry pipeline and candidate rows", () => {
+  it("a Gemini limit error raises one incident and stops assessing for this tick", async () => {
+    const w = new World();
+    w.events = [EVENT, { ...EVENT, id: "ev-2", dedupeKey: "other" }];
+    w.assess = () => {
+      throw new Error('{"error":{"code":429,"message":"Quota exceeded for metric: generate_content_free_tier_requests, limit: 300","status":"RESOURCE_EXHAUSTED"}}');
+    };
+    const s = await runTick(jobCtx(), w.deps());
+    expect(w.calls.filter((c) => c.startsWith("assessEvent:"))).toHaveLength(1);
+    expect(w.calls).toContain("raiseIncident:medium:ai_rate_limited");
+    expect(s.phases.entries).toMatchObject({ status: "error" });
+  });
+
   it("an approved candidate is written as 'trade' BEFORE openPosition submits the sized limit order", async () => {
     const w = new World();
     w.events = [EVENT];
