@@ -2,11 +2,11 @@
 
 Deadline: **13 Dec 2026, end of day** (treated as IST midnight; submit earlier). Requirement IDs refer to `REQUIREMENTS.md`.
 
-The form contents (access links, Alpaca key pair) are **never** committed to this repository. They are entered by the owner directly into the assessment form.
+The form contents (Alpaca key pair, system mailbox address) are **never** committed to this repository. They are entered by the owner directly into the assessment form.
 
 | # | Item | Requirement | Status | Owner |
 |---|---|---|---|---|
-| 1 | Live system link with its dashboard: submit the three personal access links (Karthik, Mr Anand, family) from the local, gitignored `ACCESS_LINKS.local.txt`. Each opens its dashboard directly. | R34, R40 | Links created and tested on production (303 → dashboard, 30-day session) | Owner pastes into form |
+| 1 | Live system link with its dashboard: `https://anchorline-pilot-psi.vercel.app`. One page for all three readers; it opens directly with no sign-in (owner decision, 11 Dec). The older personal access links still work and land on the same page. | R34, R40 | Deployed 11 Dec; recheck from a private window on 13 Dec | Owner pastes into form |
 | 2 | GitHub repository link: `https://github.com/milindmali1810/anchorline-pilot` | R35, R40 | Public since 11 Dec (owner approved) after a full-history secret scan (gitleaks plus a value search: no secrets). Opens logged-out (HTTP 200) | Done |
 | 3 | Alpaca **paper** key pair of the PILOT account (PA3ES7FKR), via the form Mesa sends | R36 | Waiting for the form | Owner (Claude must not enter keys) |
 | 4 | System email address (sends reports, reads policy changes); given in the form, not in this repository | R37 | Sending and reading verified (test reports delivered; inbound read and quarantine verified) | Owner |
@@ -19,5 +19,5 @@ The form contents (access links, Alpaca key pair) are **never** committed to thi
 - [ ] `/api/health` is ok and the last tick is under 2 minutes old.
 - [x] Mail credentials are on production and the owner has approved reports to squad_1 (11 Dec).
 - [x] The repository opens from a logged-out browser (public since 11 Dec; recheck on 13 Dec).
-- [ ] Each access link opens from a private browser window.
+- [ ] The dashboard link opens from a private browser window.
 - [ ] PILOT account is flat with no orders, locked (no shorting, margin 1), $100,000.

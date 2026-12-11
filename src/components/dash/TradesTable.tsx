@@ -16,8 +16,9 @@ const STATUS: Record<LedgerRow["status"], { label: string; tone: "brand" | "neut
   cancelled: { label: "Not filled", tone: "neutral" },
 };
 
-export function TradesTable({ rows }: { rows: LedgerRow[] }) {
+export function TradesTable({ rows, limit = 6 }: { rows: LedgerRow[]; limit?: number }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
   const counts = useMemo(
     () => ({
@@ -35,6 +36,7 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
       .filter((r) => (needle ? r.symbol.includes(needle) || (r.headline ?? "").toUpperCase().includes(needle) : true))
       .sort((a, b) => (a.at < b.at ? 1 : -1));
   }, [rows, filter, q]);
+  const visible = all ? shown : shown.slice(0, limit);
 
   const chips: { id: Filter; label: string }[] = [
     { id: "all", label: "Everything" },
@@ -52,13 +54,16 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
               key={c.id}
               type="button"
               aria-pressed={filter === c.id}
-              onClick={() => setFilter(c.id)}
+              onClick={() => {
+                setFilter(c.id);
+                setAll(false);
+              }}
               className={cx(
                 "min-h-9 cursor-pointer rounded-full border px-3.5 text-[14px] font-semibold",
-                filter === c.id ? "border-ink bg-ink text-white" : "border-line bg-surface text-ink-2 hover:text-ink",
+                filter === c.id ? "chip-on border-transparent" : "border-line bg-surface text-ink-2 hover:text-ink",
               )}
             >
-              {c.label} <span className={cx("tnum ml-1", filter === c.id ? "text-white/70" : "text-ink-3")}>{counts[c.id]}</span>
+              {c.label} <span className={cx("tnum ml-1", filter === c.id ? "text-brand-ink/70" : "text-ink-3")}>{counts[c.id]}</span>
             </button>
           ))}
         </div>
@@ -84,7 +89,7 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-left text-[14px]">
               <thead>
-                <tr className="border-y border-line bg-surface-2 text-[12px] font-semibold tracking-wide text-ink-2 uppercase">
+                <tr className="border-y border-white/[0.06] bg-white/[0.02] text-[11px] font-semibold tracking-[0.12em] text-ink-3 uppercase">
                   <th scope="col" className="py-2.5 pl-5">Stock</th>
                   <th scope="col" className="py-2.5">Status</th>
                   <th scope="col" className="py-2.5 text-right">Bought at</th>
@@ -94,10 +99,10 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
                   <th scope="col" className="py-2.5 pr-5"><span className="sr-only">Open</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {shown.map((r) => (
-                  <tr key={`${r.status}-${r.id}`} className="group relative cursor-pointer hover:bg-surface-2">
-                    <td className="py-3 pl-5">
+              <tbody className="divide-y divide-white/[0.06]">
+                {visible.map((r) => (
+                  <tr key={`${r.status}-${r.id}`} className="group relative cursor-pointer hover:bg-white/[0.03]">
+                    <td className="py-2.5 pl-5">
                       <div className="flex items-center gap-3">
                         <Ticker symbol={r.symbol} size="sm" />
                         <div>
@@ -136,10 +141,10 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
             </table>
           </div>
           {/* Mobile cards */}
-          <ul className="divide-y divide-line md:hidden">
-            {shown.map((r) => (
+          <ul className="divide-y divide-white/[0.06] md:hidden">
+            {visible.map((r) => (
               <li key={`m-${r.status}-${r.id}`}>
-                <Link href={`/karthik/trades/${r.id}`} className="flex gap-3 px-5 py-3 text-ink no-underline hover:bg-surface-2 hover:no-underline">
+                <Link href={`/karthik/trades/${r.id}`} className="flex gap-3 px-5 py-3 text-ink no-underline hover:bg-white/[0.03] hover:no-underline">
                   <Ticker symbol={r.symbol} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
@@ -154,6 +159,13 @@ export function TradesTable({ rows }: { rows: LedgerRow[] }) {
               </li>
             ))}
           </ul>
+          {shown.length > limit ? (
+            <div className="border-t border-line px-5 py-3">
+              <button type="button" onClick={() => setAll((v) => !v)} aria-expanded={all} className="cursor-pointer text-[14px] font-semibold text-brand hover:underline">
+                {all ? "Show fewer" : `Show all ${shown.length}`}
+              </button>
+            </div>
+          ) : null}
         </>
       )}
     </div>

@@ -97,7 +97,7 @@ export function InfoTip({ text, label = "What does this mean?" }: { text: string
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none invisible absolute bottom-[calc(100%+6px)] left-1/2 z-40 w-64 -translate-x-1/2 rounded-[10px] bg-ink px-3 py-2 text-[13px] leading-5 font-normal text-white opacity-0 shadow-[var(--shadow-overlay)] transition-opacity duration-150 group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100"
+        className="pointer-events-none invisible absolute bottom-[calc(100%+6px)] left-1/2 z-40 w-64 -translate-x-1/2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-[13px] leading-5 font-normal text-ink normal-case tracking-normal opacity-0 shadow-[var(--shadow-overlay)] transition-opacity duration-150 group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100"
       >
         {text}
       </span>
@@ -113,7 +113,7 @@ export function Bar({ value, max, tone = "brand", marker, label }: { value: numb
     <div className="relative h-2 w-full rounded-full bg-surface-2" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value}>
       <div className={cx("h-2 rounded-full", fill)} style={{ width: `${pct}%` }} />
       {marker !== undefined && max > 0 ? (
-        <div className="absolute -top-1 h-4 w-0.5 rounded bg-ink" style={{ left: `${Math.min(100, (marker / max) * 100)}%` }} aria-hidden="true" />
+        <div className="absolute -top-1 h-4 w-0.5 rounded bg-ink-2" style={{ left: `${Math.min(100, (marker / max) * 100)}%` }} aria-hidden="true" />
       ) : null}
     </div>
   );
@@ -185,7 +185,7 @@ export function Ticker({ symbol, size = "md" }: { symbol: string; size?: "sm" | 
   return (
     <span
       className={cx("grid shrink-0 place-items-center rounded-[10px] font-bold tracking-tight", s)}
-      style={{ background: `hsl(${h} 70% 94%)`, color: `hsl(${h} 55% 30%)` }}
+      style={{ background: `hsl(${h} 40% 14%)`, color: `hsl(${h} 75% 74%)`, boxShadow: `inset 0 0 0 1px hsl(${h} 50% 30% / 0.6)` }}
       aria-hidden="true"
     >
       {symbol.slice(0, 4)}
@@ -210,5 +210,49 @@ export function ErrorCard({ what }: { what: string }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** Card title in the panel style: centred capitals between hairlines, a green dot on the card's top edge. */
+export function PanelTitle({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className="panel-dot" />
+      <p className={cx("panel-title", className)}>{children}</p>
+    </>
+  );
+}
+
+/** Small icon tile pinned to a card's bottom-right corner (the card is position: relative). */
+export function CornerIcon({ children }: { children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute right-4 bottom-4 grid size-10 place-items-center rounded-[10px] border border-white/10 bg-white/[0.03] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Dotted wave of light for the featured card (decorative). */
+export function HotWave() {
+  const lines = Array.from({ length: 14 }, (_, i) => {
+    const amp = 8 + i * 1.4;
+    const y0 = 46 + i * 5;
+    const ph = i * 0.45;
+    let d = "";
+    for (let x = 0; x <= 400; x += 8) {
+      const y = y0 + Math.sin(x / 55 + ph) * amp * 0.6 + Math.sin(x / 23 + ph * 2) * 3;
+      d += `${x ? " L" : "M"}${x} ${y.toFixed(1)}`;
+    }
+    return d;
+  });
+  return (
+    <svg className="wave" viewBox="0 0 400 140" preserveAspectRatio="none" aria-hidden="true">
+      {lines.map((d, i) => (
+        <path key={i} d={d} fill="none" stroke="rgb(94 224 143)" strokeOpacity={0.12 + i * 0.03} strokeWidth="1.2" strokeDasharray="1.5 4" strokeLinecap="round" />
+      ))}
+    </svg>
   );
 }

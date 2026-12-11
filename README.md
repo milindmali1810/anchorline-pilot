@@ -8,7 +8,7 @@ An autonomous system that reads market news, decides whether a news event justif
 
 | What | Where |
 |---|---|
-| Dashboards (Karthik / Mr Anand / a family) | https://anchorline-pilot-psi.vercel.app (each person opens their **personal access link**, shared privately) |
+| Dashboard (Mr Anand, Karthik and the families, on one page) | https://anchorline-pilot-psi.vercel.app (opens directly, no sign-in; a nav bar jumps to Overview, Trades, Holdings, News & AI, Rules, Costs and Family) |
 | Health check | https://anchorline-pilot-psi.vercel.app/api/health |
 | System mailbox (sends reports, reads policy changes) | A dedicated Gmail account; the address is given to Mesa in the submission form |
 | Daily report recipient and the only trusted policy sender | squad_1@pg27.mesaschool.co |

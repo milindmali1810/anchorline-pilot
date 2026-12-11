@@ -8,9 +8,15 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/owner", destination: "/", permanent: true },
-      { source: "/karthik/intelligence", destination: "/karthik/news", permanent: true },
-      { source: "/karthik/governance", destination: "/karthik/rules", permanent: true },
-      { source: "/karthik/operations", destination: "/karthik/costs", permanent: true },
+      { source: "/family", destination: "/#family", permanent: true },
+      { source: "/karthik", destination: "/#trades", permanent: true },
+      { source: "/karthik/holdings", destination: "/#holdings", permanent: true },
+      { source: "/karthik/news", destination: "/#news", permanent: true },
+      { source: "/karthik/intelligence", destination: "/#news", permanent: true },
+      { source: "/karthik/rules", destination: "/#rules", permanent: true },
+      { source: "/karthik/governance", destination: "/#rules", permanent: true },
+      { source: "/karthik/costs", destination: "/#costs", permanent: true },
+      { source: "/karthik/operations", destination: "/#costs", permanent: true },
     ];
   },
   turbopack: {

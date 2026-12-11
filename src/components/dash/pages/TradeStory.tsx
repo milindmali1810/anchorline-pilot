@@ -33,7 +33,7 @@ export async function TradeStory({ id }: { id: string }) {
     return (
       <Card className="p-8 text-center">
         <p className="font-semibold">This trade was not found.</p>
-        <Link href="/karthik" className="mt-2 inline-block font-semibold">
+        <Link href="/#trades" className="mt-2 inline-block font-semibold">
           Back to the trade log
         </Link>
       </Card>
@@ -54,9 +54,9 @@ export async function TradeStory({ id }: { id: string }) {
   const stopIntent = d.intents.find((i) => i.stopPrice !== null) ?? null;
 
   return (
-    <div className="space-y-6">
-      <Link href="/karthik" className="inline-flex items-center gap-1 text-[14px] font-semibold">
-        <IconChevronLeft size={16} /> All trades
+    <div className="space-y-6 py-8">
+      <Link href="/#trades" className="inline-flex items-center gap-1 text-[14px] font-semibold">
+        <IconChevronLeft size={16} /> Back to the dashboard
       </Link>
 
       <Card className="p-5 sm:p-6">
@@ -247,7 +247,7 @@ export async function TradeStory({ id }: { id: string }) {
 function Step({ n, icon, title, children, last }: { n: number; icon: ReactNode; title: string; children: ReactNode; last?: boolean }) {
   return (
     <li className="relative flex gap-4">
-      <span className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full border-2 border-surface bg-brand text-white shadow-[var(--shadow-card)]" aria-hidden="true">
+      <span className="relative z-10 grid size-10 shrink-0 place-items-center rounded-full border-2 border-page bg-brand text-page shadow-[var(--shadow-card)]" aria-hidden="true">
         {icon}
       </span>
       <div className={cx("card min-w-0 flex-1 p-4 sm:p-5", last ? "" : "")}>
@@ -288,7 +288,7 @@ function Score({ c }: { c: NonNullable<DecisionDetail["candidate"]> }) {
       </div>
       <div className="relative mt-3 h-3 rounded-full bg-surface-2" role="meter" aria-label="Score against the buying threshold" aria-valuemin={0} aria-valuemax={1} aria-valuenow={score}>
         <div className={cx("h-3 rounded-full", pass ? "bg-gain" : "bg-warning")} style={{ width: `${Math.max(0, Math.min(1, score)) * 100}%` }} />
-        <span className="absolute -top-1 h-5 w-0.5 bg-ink" style={{ left: `${thr * 100}%` }} aria-hidden="true" />
+        <span className="absolute -top-1 h-5 w-0.5 bg-ink-2" style={{ left: `${thr * 100}%` }} aria-hidden="true" />
       </div>
       {c.factors.length ? (
         <ul className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2">

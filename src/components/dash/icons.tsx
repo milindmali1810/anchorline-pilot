@@ -228,8 +228,8 @@ export const IconPie = (p: P) => (
 export const IconLogo = (p: P) => (
   <svg width={p.size ?? 28} height={p.size ?? 28} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
     <rect width="32" height="32" rx="9" fill="var(--brand)" />
-    <path d="M16 6v17" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-    <path d="M11 11h10" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" />
-    <path d="M8.5 18.5c.8 4 4 6.5 7.5 6.5s6.7-2.5 7.5-6.5" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+    <path d="M16 6v17" stroke="var(--page)" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M11 11h10" stroke="var(--page)" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M8.5 18.5c.8 4 4 6.5 7.5 6.5s6.7-2.5 7.5-6.5" stroke="var(--page)" strokeWidth="2.4" strokeLinecap="round" fill="none" />
   </svg>
 );

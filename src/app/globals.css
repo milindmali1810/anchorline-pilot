@@ -2,52 +2,54 @@
 
 /* Anchorline design tokens — docs/DESIGN.md §3. Components use these via Tailwind names, never raw hex. */
 :root {
-  --page: #f3f5f9;
-  --surface: #ffffff;
-  --surface-2: #f1f4f9;
-  --ink: #0b1220;
-  --ink-2: #566175;
-  --ink-3: #6b7589;
-  --border: #e2e7ef;
-  --grid: #edf0f5;
-  --baseline: #b8c0cc;
-  --brand: #2f5bd3;
-  --brand-ink: #1e40af;
-  --brand-soft: #eaf0ff;
-  --gain: #0f9f6e;
-  --loss: #e0322f;
-  --gain-ink: #047857;
-  --loss-ink: #b42318;
-  --gain-soft: #e6f6ef;
-  --loss-soft: #fdeceb;
-  --warn-ink: #92400e;
-  --warn-soft: #fef3c7;
-  /* status (dataviz palette; always with icon + word) */
-  --ok: #12a150;
+  /* Dark "terminal glass" theme: near-black page, glass cards, one green signal colour. */
+  --page: #07090a;
+  --surface: #101416;
+  --surface-2: #181e20;
+  --ink: #eef3f0;
+  --ink-2: #9ba7a1;
+  --ink-3: #6f7a75;
+  --border: #252c2e;
+  --grid: #1b2123;
+  --baseline: #4b5652;
+  --brand: #5ee08f;
+  --brand-ink: #8cf0b2;
+  --brand-soft: #112a1c;
+  --gain: #4ade80;
+  --loss: #f87171;
+  --gain-ink: #6ee7a0;
+  --loss-ink: #fca5a5;
+  --gain-soft: #102618;
+  --loss-soft: #2b1515;
+  --warn-ink: #fcd34d;
+  --warn-soft: #2a2210;
+  /* status (always with icon + word) */
+  --ok: #4ade80;
   --warning: #f2a516;
   --serious: #f18a59;
-  --critical: #dc3c3d;
-  /* categorical slots */
-  --cat-1: #2f5bd3;
-  --cat-2: #f08a2b;
-  --cat-3: #12a37c;
-  --cat-4: #8b5cf6;
-  --cat-5: #e0458a;
-  --cat-6: #0ea5b7;
-  /* sequential ramp (credibility weight cells), light = low */
-  --seq-1: #cce3fd;
-  --seq-2: #a9cff9;
-  --seq-3: #7fb4f0;
-  --seq-4: #5293dc;
-  --seq-5: #2b6fbd;
-  --seq-6: #0e3d7e;
-  --div-mid: #e7e9ed;
+  --critical: #f87171;
+  /* categorical slots (no violet) */
+  --cat-1: #4ade80;
+  --cat-2: #f0a43a;
+  --cat-3: #38bdf8;
+  --cat-4: #f2d25c;
+  --cat-5: #f47a9b;
+  --cat-6: #2dd4bf;
+  /* sequential ramp, dark = low */
+  --seq-1: #12291c;
+  --seq-2: #1a3d29;
+  --seq-3: #22573a;
+  --seq-4: #2f7a50;
+  --seq-5: #3fa86c;
+  --seq-6: #5ee08f;
+  --div-mid: #252c2e;
   --on-dark: #ffffff;
   --r-sm: 6px;
   --r-md: 10px;
-  --r-lg: 16px;
-  --shadow-card: 0 1px 2px rgba(11, 18, 32, 0.04), 0 2px 8px rgba(11, 18, 32, 0.04);
-  --shadow-overlay: 0 12px 32px rgba(11, 18, 32, 0.16);
+  --r-lg: 14px;
+  --glow: 94, 224, 143;
+  --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 @theme inline {
@@ -86,7 +88,19 @@
 html {
   background: var(--page);
   color: var(--ink);
+  color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+}
+
+/* The page ground: a faint grid with a small dot on every crossing, fading out at the edges. */
+body {
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(var(--glow), 0.06), transparent 60%),
+    radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.16) 1px, transparent 1.5px) 0 0 / 48px 48px,
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
+    var(--page);
+  background-attachment: fixed;
 }
 
 body {
@@ -115,6 +129,244 @@ time {
   }
   a:hover {
     text-decoration: underline;
+  }
+}
+
+/* ---------- One-page dashboard ---------- */
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--nav-h);
+}
+:root {
+  --nav-h: 64px;
+}
+
+/* Glass card: dark gradient, hairline border, a green line of light along the bottom edge. */
+.card {
+  position: relative;
+  background: linear-gradient(180deg, #161c1e 0%, #0d1112 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--r-lg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(var(--glow), 0.45),
+    0 14px 28px -18px rgba(var(--glow), 0.35),
+    var(--shadow-card);
+}
+/* The featured card of a fold: bright green outline, outer glow and a slow wave of light inside. */
+.card-hot {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  border: 1px solid rgba(var(--glow), 0.75);
+  background: radial-gradient(90% 70% at 50% 110%, rgba(var(--glow), 0.16), transparent 70%), linear-gradient(180deg, #0f1a14 0%, #0a0f0c 100%);
+  box-shadow:
+    0 0 0 1px rgba(var(--glow), 0.15),
+    0 0 28px rgba(var(--glow), 0.28),
+    inset 0 0 24px rgba(var(--glow), 0.12);
+}
+.card-hot > .wave {
+  position: absolute;
+  inset: auto -10% 0 -10%;
+  height: 70%;
+  pointer-events: none;
+  opacity: 0.55;
+  animation: wave-drift 7s ease-in-out infinite alternate;
+}
+@keyframes wave-drift {
+  from {
+    transform: translateX(-4%);
+  }
+  to {
+    transform: translateX(4%);
+  }
+}
+.lift {
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+.lift:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--glow), 0.35);
+}
+.press {
+  transition: transform 150ms ease, box-shadow 200ms ease;
+}
+.press:hover {
+  transform: translateY(-1px);
+}
+.press:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Panel title: small letter-spaced capitals between two hairlines, a green dot on the top edge. */
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.panel-title::before,
+.panel-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14));
+}
+.panel-title::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), transparent);
+}
+.panel-dot {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 9999px;
+  background: var(--brand);
+  box-shadow: 0 0 8px rgba(var(--glow), 0.9);
+}
+
+/* Selected chip (nav, filters, ranges): green tint and outline. */
+.chip-on {
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  box-shadow: inset 0 0 0 1px rgba(var(--glow), 0.55), 0 0 14px rgba(var(--glow), 0.18);
+}
+
+/* Connector between cards, with a pulse of light running along it. */
+.wire {
+  position: relative;
+  background: rgba(255, 255, 255, 0.14);
+}
+.wire::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 9999px;
+  background: var(--brand);
+  box-shadow: 0 0 10px rgba(var(--glow), 0.9);
+}
+.wire::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, rgba(var(--glow), 0.95), transparent);
+}
+.wire-x {
+  height: 1px;
+}
+.wire-x::after {
+  top: -1px;
+  height: 3px;
+  width: 40%;
+  animation: run-x 3s linear infinite;
+}
+.wire-y {
+  width: 1px;
+}
+.wire-y::after {
+  left: -1px;
+  width: 3px;
+  height: 40%;
+  background: linear-gradient(180deg, transparent, rgba(var(--glow), 0.95), transparent);
+  animation: run-y 3s linear infinite;
+}
+@keyframes run-x {
+  from {
+    left: -40%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@keyframes run-y {
+  from {
+    top: -40%;
+  }
+  to {
+    top: 100%;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Grid columns inside a fold may shrink below their content (long one-line text truncates instead of widening the page). */
+.fold .grid > * {
+  min-width: 0;
+}
+
+/* A fold: one screen tall on desktop, natural height on phones. (The sticky-bar offset comes from scroll-padding-top on html.) */
+@media (min-width: 1024px) and (min-height: 700px) {
+  .fold {
+    min-height: calc(100dvh - var(--nav-h));
+  }
+}
+
+/* Entrance: content rises in once when the page loads (never on scroll). */
+.reveal {
+  animation: rise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Live dot */
+.pulse-dot {
+  position: relative;
+}
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes ping {
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* Soft moving glow behind the hero */
+.hero-glow {
+  background:
+    radial-gradient(50% 70% at 20% 30%, rgba(var(--glow), 0.1), transparent 70%),
+    radial-gradient(40% 60% at 85% 75%, rgba(56, 189, 248, 0.06), transparent 70%);
+  background-size: 140% 140%;
+  animation: drift 14s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 100% 100%;
   }
 }
 
@@ -149,6 +401,16 @@ time {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .wire::after,
+  .card-hot > .wave,
+  .pulse-dot::after,
+  .hero-glow {
+    animation: none !important;
+    display: none;
+  }
   *,
   *::before,
   *::after {

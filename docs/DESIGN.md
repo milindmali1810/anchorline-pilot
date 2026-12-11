@@ -2,6 +2,10 @@
 
 Source of truth for the dashboard UI of the autonomous news-driven paper-trading pilot (14-18 Dec 2026,
 $100,000 Alpaca **paper** account). Three audiences, three routes: `/karthik`, `/family`, `/owner`.
+
+> **Superseded on 11 Dec 2026 (owner decision, DECISIONS.md D11 addendum):** the three routes are now one open page at `/`
+> with seven screen-sized sections and a sticky nav bar, in a dark "glass" theme (green signal colour on near-black).
+> The sections below describe the earlier design and are kept for the record.
 **The one thing a viewer must remember:** every number on screen can be traced to a reason and a source.
 
 ## 1. Skill evaluation

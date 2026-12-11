@@ -1,7 +1,7 @@
 "use client";
 // Recharts implementations (loaded lazily, browser only). Inputs are display numbers derived from
 // decimal strings on the server; nothing here is used for calculation.
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -39,6 +39,7 @@ type Range = "all" | "1d" | "pilot";
 
 export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: { points: Pt[]; baseline: number; height?: number; pilotStart?: number }) {
   const [range, setRange] = useState<Range>("all");
+  const fillId = `valueFill-${useId().replace(/:/g, "")}`;
   const shown = useMemo(() => {
     if (!points.length) return points;
     const last = points[points.length - 1].t;
@@ -83,7 +84,7 @@ export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: {
             onClick={() => setRange(r.id)}
             className={
               "min-h-8 cursor-pointer rounded-full px-3 text-[13px] font-semibold " +
-              (range === r.id ? "bg-ink text-white" : "text-ink-2 hover:bg-surface-2 hover:text-ink")
+              (range === r.id ? "chip-on" : "text-ink-2 hover:bg-surface-2 hover:text-ink")
             }
           >
             {r.label}
@@ -94,12 +95,12 @@ export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: {
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <defs>
-              <linearGradient id="valueFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={color} stopOpacity={0.32} />
                 <stop offset="100%" stopColor={color} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid stroke="var(--grid)" vertical={false} />
+            <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="2 4" vertical={false} />
             <XAxis
               dataKey="t"
               type="number"
@@ -107,7 +108,7 @@ export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: {
               domain={["dataMin", "dataMax"]}
               tickFormatter={spanDays < 1.5 ? istHour : istDay}
               ticks={dayTicks}
-              tick={{ fill: "var(--ink-2)", fontSize: 12 }}
+              tick={{ fill: "var(--ink-3)", fontSize: 11 }}
               stroke="var(--border)"
               tickCount={6}
               minTickGap={28}
@@ -115,7 +116,7 @@ export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: {
             <YAxis
               domain={[Math.floor(min - pad), Math.ceil(max + pad)]}
               tickFormatter={(v: number) => fmtUsd(v, 0)}
-              tick={{ fill: "var(--ink-2)", fontSize: 12 }}
+              tick={{ fill: "var(--ink-3)", fontSize: 11 }}
               stroke="transparent"
               width={78}
             />
@@ -143,14 +144,15 @@ export function ValueChartImpl({ points, baseline, height = 280, pilotStart }: {
               }}
             />
             <Area
-              type="monotone"
+              type="linear"
               dataKey="v"
               stroke={color}
-              strokeWidth={2.25}
-              fill="url(#valueFill)"
-              dot={false}
-              activeDot={{ r: 5, stroke: "var(--surface)", strokeWidth: 2, fill: color }}
-              isAnimationActive={false}
+              strokeWidth={2}
+              fill={`url(#${fillId})`}
+              // Hollow markers on each reading when there are few enough to read.
+              dot={data.length <= 48 ? { r: 3.5, stroke: color, strokeWidth: 1.5, fill: "var(--page)" } : false}
+              activeDot={{ r: 5, stroke: color, strokeWidth: 2, fill: "var(--page)" }}
+              isAnimationActive animationDuration={1100}
             />
           </AreaChart>
         </ResponsiveContainer>
@@ -178,11 +180,11 @@ export function DonutImpl({ slices, center, centerSub, size = 200 }: { slices: S
             data={slices}
             dataKey="value"
             nameKey="name"
-            innerRadius="68%"
+            innerRadius="80%"
             outerRadius="100%"
             paddingAngle={slices.length > 1 ? 1.5 : 0}
             stroke="none"
-            isAnimationActive={false}
+            isAnimationActive animationDuration={900}
             onMouseEnter={(_, i) => setHover(i)}
             onMouseLeave={() => setHover(null)}
           >
@@ -213,9 +215,9 @@ export function PnlBarsImpl({ bars, height = 220 }: { bars: PnlBar[]; height?: n
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={bars} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: "var(--ink-2)", fontSize: 12 }} stroke="var(--border)" interval={0} />
-          <YAxis tickFormatter={(v: number) => fmtUsd(v, 0)} tick={{ fill: "var(--ink-2)", fontSize: 12 }} stroke="transparent" width={64} />
+          <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="2 4" vertical={false} />
+          <XAxis dataKey="label" tick={{ fill: "var(--ink-3)", fontSize: 11 }} stroke="var(--border)" interval={0} />
+          <YAxis tickFormatter={(v: number) => fmtUsd(v, 0)} tick={{ fill: "var(--ink-3)", fontSize: 11 }} stroke="transparent" width={64} />
           <ReferenceLine y={0} stroke="var(--baseline)" />
           <Tooltip
             cursor={{ fill: "var(--surface-2)" }}
@@ -231,7 +233,7 @@ export function PnlBarsImpl({ bars, height = 220 }: { bars: PnlBar[]; height?: n
               );
             }}
           />
-          <Bar dataKey="value" radius={[6, 6, 6, 6]} isAnimationActive={false} maxBarSize={44}>
+          <Bar dataKey="value" radius={[6, 6, 6, 6]} isAnimationActive animationDuration={800} maxBarSize={44}>
             {bars.map((b) => (
               <Cell key={b.label + b.sub} fill={b.value >= 0 ? "var(--gain)" : "var(--loss)"} />
             ))}
@@ -254,9 +256,9 @@ export function CostBarsImpl({ days, height = 220 }: { days: CostDay[]; height?:
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={days} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-          <CartesianGrid stroke="var(--grid)" vertical={false} />
-          <XAxis dataKey="day" tick={{ fill: "var(--ink-2)", fontSize: 12 }} stroke="var(--border)" />
-          <YAxis tickFormatter={(v: number) => `$${v.toFixed(2)}`} tick={{ fill: "var(--ink-2)", fontSize: 12 }} stroke="transparent" width={56} />
+          <CartesianGrid stroke="rgba(255,255,255,0.05)" strokeDasharray="2 4" vertical={false} />
+          <XAxis dataKey="day" tick={{ fill: "var(--ink-3)", fontSize: 11 }} stroke="var(--border)" />
+          <YAxis tickFormatter={(v: number) => `$${v.toFixed(2)}`} tick={{ fill: "var(--ink-3)", fontSize: 11 }} stroke="transparent" width={56} />
           <Tooltip
             cursor={{ fill: "var(--surface-2)" }}
             content={({ active, payload }) => {
@@ -273,8 +275,8 @@ export function CostBarsImpl({ days, height = 220 }: { days: CostDay[]; height?:
               );
             }}
           />
-          <Bar dataKey="other" stackId="c" fill="var(--cat-3)" isAnimationActive={false} maxBarSize={44} name="Hosting & data" />
-          <Bar dataKey="ai" stackId="c" fill="var(--cat-1)" radius={[6, 6, 0, 0]} isAnimationActive={false} maxBarSize={44} name="AI model" />
+          <Bar dataKey="other" stackId="c" fill="var(--cat-3)" isAnimationActive animationDuration={800} maxBarSize={44} name="Hosting & data" />
+          <Bar dataKey="ai" stackId="c" fill="var(--cat-1)" radius={[6, 6, 0, 0]} isAnimationActive animationDuration={800} maxBarSize={44} name="AI model" />
         </BarChart>
       </ResponsiveContainer>
     </div>

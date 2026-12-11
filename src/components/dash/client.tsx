@@ -1,102 +1,10 @@
 "use client";
-// Small interactive pieces of the shell: navigation with active state, the live market clock,
-// and the "updated … / refresh" control that re-reads the server every minute while the tab is visible.
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, useState, useTransition } from "react";
-import { IconChart, IconClock, IconHome, IconRefresh, IconUsers } from "./icons";
+// Small interactive pieces: the live market clock, the "updated / refresh" control that re-reads the
+// server every minute while the tab is visible, countdowns and the family picker.
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { IconRefresh, IconUsers } from "./icons";
 import { cx } from "./ui";
-
-const PERSONAS = [
-  { href: "/", label: "Overview", who: "For Mr Anand, the owner", icon: IconHome, match: (p: string) => p === "/" },
-  { href: "/karthik", label: "Trading desk", who: "For Karthik, investment head", icon: IconChart, match: (p: string) => p.startsWith("/karthik") },
-  { href: "/family", label: "Family view", who: "For each client family", icon: IconUsers, match: (p: string) => p.startsWith("/family") },
-];
-
-// The navs read the URL, which on dynamic routes is only known at request time, so each nav sits in
-// <Suspense> with a static copy (nothing highlighted) as its fallback.
-export function PersonaNav() {
-  return (
-    <Suspense fallback={<PersonaLinks path="" />}>
-      <PersonaNavLive />
-    </Suspense>
-  );
-}
-
-function PersonaNavLive() {
-  return <PersonaLinks path={usePathname() ?? "/"} />;
-}
-
-function PersonaLinks({ path }: { path: string }) {
-  return (
-    <nav aria-label="Dashboard views" className="grid grid-cols-3 gap-2 sm:flex">
-      {PERSONAS.map((p) => {
-        const active = p.match(path);
-        const Icon = p.icon;
-        return (
-          <Link
-            key={p.href}
-            href={p.href}
-            aria-current={active ? "page" : undefined}
-            className={cx(
-              "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-[12px] border px-2 py-2 text-center no-underline transition-colors hover:no-underline sm:shrink-0 sm:flex-row sm:gap-3 sm:px-3.5 sm:text-left",
-              active ? "border-brand bg-brand text-white shadow-[0_4px_14px_rgba(47,91,211,0.28)]" : "border-line bg-surface text-ink hover:border-[#c9d3e3] hover:bg-surface-2",
-            )}
-          >
-            <Icon size={18} />
-            <span className="flex min-w-0 flex-col leading-tight">
-              <span className="text-[14px] font-semibold">{p.label}</span>
-              <span className={cx("hidden text-[12px] sm:inline", active ? "text-white/80" : "text-ink-2")}>{p.who}</span>
-            </span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-const DESK = [
-  { href: "/karthik", label: "Trades" },
-  { href: "/karthik/holdings", label: "Holdings" },
-  { href: "/karthik/news", label: "News & AI" },
-  { href: "/karthik/rules", label: "Rules & emails" },
-  { href: "/karthik/costs", label: "Costs & system" },
-];
-
-export function DeskNav() {
-  return (
-    <Suspense fallback={<DeskLinks path="" />}>
-      <DeskNavLive />
-    </Suspense>
-  );
-}
-
-function DeskNavLive() {
-  return <DeskLinks path={usePathname() ?? ""} />;
-}
-
-function DeskLinks({ path }: { path: string }) {
-  return (
-    <nav aria-label="Trading desk sections" className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
-      {DESK.map((d) => {
-        const active = d.href === "/karthik" ? path === "/karthik" || path.startsWith("/karthik/trades") : path.startsWith(d.href);
-        return (
-          <Link
-            key={d.href}
-            href={d.href}
-            aria-current={active ? "page" : undefined}
-            className={cx(
-              "min-h-10 shrink-0 rounded-full px-4 py-2 text-[14px] leading-6 font-semibold no-underline hover:no-underline",
-              active ? "bg-ink text-white" : "text-ink-2 hover:bg-surface hover:text-ink",
-            )}
-          >
-            {d.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
 
 const fmtLeft = (ms: number) => {
   if (ms <= 0) return "now";
@@ -127,9 +35,9 @@ export function MarketClock({ open, nextChangeAt }: { open: boolean; nextChangeA
   }, [left, router]);
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] leading-5">
-      <span className={cx("size-2 rounded-full", open ? "bg-ok" : "bg-baseline")} aria-hidden="true" />
-      <span className="font-semibold">{open ? "US market open" : "US market closed"}</span>
-      <span className="hidden text-ink-2 sm:inline">
+      <span className={cx("size-2 rounded-full", open ? "pulse-dot bg-gain text-gain" : "bg-baseline")} aria-hidden="true" />
+      <span className="font-semibold">{open ? "Market open" : "Market closed"}</span>
+      <span className="hidden text-ink-2 xl:inline">
         ·{" "}
         {open
           ? `closes ${tz(nextChangeAt, "Asia/Kolkata")} IST`
@@ -152,16 +60,16 @@ export function LiveUpdated({ at }: { at: string | null }) {
   }, [router]);
   return (
     <span className="inline-flex items-center gap-2 text-[13px] leading-5 text-ink-2">
-      <IconClock size={15} />
-      <span>{at ? `Data from ${tz(at, "Asia/Kolkata")} IST, ${dayTz(at, "Asia/Kolkata")}` : "No data recorded yet"}</span>
+      <span title={at ? `Latest broker data: ${dayTz(at, "Asia/Kolkata")}, ${tz(at, "Asia/Kolkata")} IST. Refreshes every minute.` : undefined}>
+        {at ? `Updated ${tz(at, "Asia/Kolkata")}` : "No data yet"}
+      </span>
       <button
         type="button"
         onClick={() => start(() => router.refresh())}
-        className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-full border border-line bg-surface px-2.5 font-semibold text-ink hover:bg-surface-2"
+        className="grid size-8 cursor-pointer place-items-center rounded-full border border-line bg-surface text-ink hover:bg-surface-2"
         aria-label="Refresh the data now"
       >
         <IconRefresh size={14} className={pending ? "animate-spin" : undefined} />
-        <span className="hidden sm:inline">{pending ? "Refreshing" : "Refresh"}</span>
       </button>
     </span>
   );
@@ -198,7 +106,7 @@ export function FamilyPicker({ options, value }: { options: { id: string; name: 
       <select
         value={value}
         disabled={pending}
-        onChange={(e) => start(() => router.push(`/family?f=${encodeURIComponent(e.target.value)}`))}
+        onChange={(e) => start(() => router.replace(`/?f=${encodeURIComponent(e.target.value)}#family`, { scroll: false }))}
         className="min-h-10 cursor-pointer rounded-[10px] border border-line bg-surface px-3 font-semibold text-ink outline-none focus:border-brand"
       >
         {options.map((o) => (

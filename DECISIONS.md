@@ -136,6 +136,13 @@ Director amendments (integration constraints):
 - **Family allocation:** an equal 1/14 split, labelled ILLUSTRATIVE everywhere. It is configurable in the DB.
 - **Data exposure:** nothing on any page is a secret, but the roles still keep the family view to its own share.
 
+### D11 addendum — one open dashboard (2026-12-11, owner decision)
+- The dashboard is **one page at `/` that opens without sign-in**, so the submitted link always works for every reader.
+- Seven sections, one screen each, reached from a sticky nav bar: Overview (Mr Anand), Trades, Holdings, News & AI, Rules, Costs (Karthik) and Family (a picker for any of the 14 families).
+- Each trade keeps its own page (`/karthik/trades/<id>`) with the full story.
+- Old addresses redirect to the matching section (`/owner` → `/`, `/karthik/costs` → `/#costs`, `/family` → `/#family`, and so on). The access links from D11 still work and land on the same page.
+- Nothing shown is a secret: email addresses other than the authorised policy sender are masked, and no keys or credentials ever reach the browser.
+
 ## Status
 All specialist inputs received. This document is ready for owner approval.
 - Strategy and risk parameters
