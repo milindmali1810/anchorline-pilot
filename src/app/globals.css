@@ -2,28 +2,38 @@
 
 /* Anchorline design tokens — docs/DESIGN.md §3. Components use these via Tailwind names, never raw hex. */
 :root {
-  --page: #f6f7f9;
+  --page: #f3f5f9;
   --surface: #ffffff;
-  --surface-2: #f0f2f5;
-  --ink: #0f1a2b;
-  --ink-2: #5b6573;
-  --border: #dfe3e8;
-  --grid: #eceef1;
-  --baseline: #c2c7cf;
-  --brand: #1f4e8c;
-  --gain: #00845f;
-  --loss: #c2410c;
-  --gain-ink: #0b6e55;
-  --loss-ink: #a8360a;
+  --surface-2: #f1f4f9;
+  --ink: #0b1220;
+  --ink-2: #566175;
+  --ink-3: #6b7589;
+  --border: #e2e7ef;
+  --grid: #edf0f5;
+  --baseline: #b8c0cc;
+  --brand: #2f5bd3;
+  --brand-ink: #1e40af;
+  --brand-soft: #eaf0ff;
+  --gain: #0f9f6e;
+  --loss: #e0322f;
+  --gain-ink: #047857;
+  --loss-ink: #b42318;
+  --gain-soft: #e6f6ef;
+  --loss-soft: #fdeceb;
+  --warn-ink: #92400e;
+  --warn-soft: #fef3c7;
   /* status (dataviz palette; always with icon + word) */
-  --ok: #0aac23;
-  --warning: #fbb315;
+  --ok: #12a150;
+  --warning: #f2a516;
   --serious: #f18a59;
   --critical: #dc3c3d;
-  /* categorical slots 1-3 (cost components) */
-  --cat-1: #257de0;
-  --cat-2: #f47230;
-  --cat-3: #00b894;
+  /* categorical slots */
+  --cat-1: #2f5bd3;
+  --cat-2: #f08a2b;
+  --cat-3: #12a37c;
+  --cat-4: #8b5cf6;
+  --cat-5: #e0458a;
+  --cat-6: #0ea5b7;
   /* sequential ramp (credibility weight cells), light = low */
   --seq-1: #cce3fd;
   --seq-2: #a9cff9;
@@ -33,9 +43,11 @@
   --seq-6: #0e3d7e;
   --div-mid: #e7e9ed;
   --on-dark: #ffffff;
-  --r-sm: 2px;
-  --r-md: 4px;
-  --shadow-overlay: 0 8px 24px rgba(15, 26, 43, 0.12);
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --shadow-card: 0 1px 2px rgba(11, 18, 32, 0.04), 0 2px 8px rgba(11, 18, 32, 0.04);
+  --shadow-overlay: 0 12px 32px rgba(11, 18, 32, 0.16);
 }
 
 @theme inline {
@@ -44,6 +56,13 @@
   --color-surface-2: var(--surface-2);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-gain-soft: var(--gain-soft);
+  --color-loss-soft: var(--loss-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-soft: var(--warn-soft);
   --color-line: var(--border);
   --color-grid: var(--grid);
   --color-baseline: var(--baseline);
@@ -61,6 +80,7 @@
   --font-serif: var(--font-serif-4), Georgia, serif;
   --radius-sm: var(--r-sm);
   --radius-md: var(--r-md);
+  --radius-lg: var(--r-lg);
 }
 
 html {
@@ -71,8 +91,8 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 15px;
+  line-height: 22px;
 }
 
 /* Numbers: tabular everywhere money, times and KPIs appear */
@@ -88,12 +108,14 @@ time {
   outline-offset: 2px;
 }
 
-a {
-  color: var(--brand);
-  text-underline-offset: 2px;
-}
-a:hover {
-  text-decoration: underline;
+@layer base {
+  a {
+    color: var(--brand);
+    text-underline-offset: 2px;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Skip link */
