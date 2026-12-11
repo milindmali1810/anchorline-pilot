@@ -14,13 +14,13 @@ Last updated: 2026-12-10 22:20 IST
 | P5 | Vercel account | READY | CLI logged in; team `milindmali1810s-projects`, plan **Hobby**. | SRE |
 | P6 | Postgres database | READY | Neon project `anchorline-pilot` (us-east-1). Branch `main` = production, migrated: 21 tables, policy v1, 14 families. Branch `dev` = local dev/tests. URLs only in `.env.local`. | Backend |
 | P7 | Reliable scheduler | CAN CONFIGURE AFTER DEPLOY | cron-job.org account created by owner (2026-12-10). Job (every 1 min → /api/jobs/tick) is created after the first deploy; GitHub Actions backup every 5 min. | You + SRE |
-| P8 | Alpaca **paper** account + key pair | HUMAN ACTION REQUIRED | See checklist in README of this sprint. | You |
+| P8 | Alpaca **paper** PILOT account + key pair | READY (local) | PA3ES7FKR verified read-only 2026-12-11: ACTIVE, $100k cash, 0 positions. Locked with owner OK: no_shorting=true, max_margin_multiplier=1. Keys in .env.local; not yet on Vercel (owner may rotate first, since they were pasted in chat). | You + Backend |
 | P9 | Anthropic API key with credits (runtime LLM) | HUMAN ACTION REQUIRED | A Claude subscription does not include API credits. | You |
 | P10 | System mailbox (send + read) | HUMAN ACTION REQUIRED | Provider decision pending security review. | You + Security |
 | P11 | Safe test recipient for email | READY | Use the system mailbox itself / your own inbox; never squad_1 during dev without your OK. | Security |
 | P12 | Runtime model + pricing | READY (VERIFIED via claude-api skill, cached 2026-11-03) | `claude-haiku-5-5` $0.10 in / $0.50 out per MTok (≤100K prompt). `claude-sonnet-5-5` $2 / $10. | AI |
-| P13 | News sources | PENDING VERIFICATION | Alpaca News API, SEC EDGAR, press wires — under research. | AI |
-| P14 | Separate paper account for dev tests | PENDING VERIFICATION | Whether Alpaca allows multiple paper accounts / reset. | Backend |
+| P13 | News sources | PARTLY VERIFIED | Live PR Newswire RSS and Nasdaq halts parsed in a real tick 2026-12-11. EDGAR needs MAIL_ADDRESS (contact User-Agent); Alpaca News needs keys. | AI |
+| P14 | Separate DEV paper account for tests | HUMAN ACTION REQUIRED | Open a second paper account; its keys go in ALPACA_DEV_KEY_ID / ALPACA_DEV_SECRET_KEY. Local runs never use the PILOT keys. | You |
 | P15 | Submission form (key pair + email) | BLOCKED (external) | Form not yet received from assessors. | You |
 | P16 | Live URL + repo URL verification | NOT STARTED | After deploy. | Reviewer |
 
