@@ -75,7 +75,7 @@ describe("daily report rendering", () => {
     expect(t).toMatch(/v2 effective 2026-12-15 04:58 ET/);
     expect(t).toMatch(/Inbound email: 1 applied, 2 quarantined/);
     expect(t).toMatch(/\[medium\].*email_spoof_suspected/);
-    expect(t).toMatch(/AI \(Claude API, 12 calls\): \$0\.0412/);
+    expect(t).toMatch(/AI \(model API, 12 calls\): \$0\.0412/);
     expect(t).toMatch(/database: UNKNOWN/);
     expect(t).toMatch(/¹ Daily P&L = equity − broker's prior-close equity/);
     expect(t.split("\n").length).toBeLessThan(60);

@@ -116,7 +116,7 @@ function accountLines(s: Snapshot | null, completed: number): string[] {
 }
 
 function costLines(c: CostSummary): string[] {
-  const L = [`AI (Claude API, ${c.aiCalls} call${c.aiCalls === 1 ? "" : "s"}): $${D(c.aiUsd).toFixed(4)} (measured per call)`];
+  const L = [`AI (model API, ${c.aiCalls} call${c.aiCalls === 1 ? "" : "s"}): $${D(c.aiUsd).toFixed(4)} (measured per call)`];
   let total = D(c.aiUsd);
   let unknown = 0;
   const byCat = new Map(c.entries.map((e) => [e.category, e]));
