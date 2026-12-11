@@ -1,6 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { PRICING_REF, budgetDayStart, checkAiBudget, computeCostUsd, dailyBudgetUsd, recordUsage } from "@/intel/usage";
+import { GEMINI_PRICING_REF, PRICING_REF, budgetDayStart, checkAiBudget, computeCostUsd, dailyBudgetUsd, recordUsage } from "@/intel/usage";
+import { geminiUsage } from "@/intel/gemini";
 import { FakeDb } from "./fakeDb";
+
+describe("Gemini cost calculation (pricing page read 2026-12-11)", () => {
+  const DEC = new Date("2026-12-15T15:00:00Z");
+
+  it("prices gemini-3.5-flash-lite at $0.30 in / $2.50 out / $0.03 cache read per MTok", () => {
+    expect(computeCostUsd("gemini-3.5-flash-lite", { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 }, DEC).toFixed()).toBe("2.83");
+  });
+
+  it("prices gemini-3.8-flash at $0.75 / $3.75 through 2026 and $1.50 / $7.50 from 1 Jan 2027", () => {
+    const u = { input_tokens: 1_000_000, output_tokens: 1_000_000 };
+    expect(computeCostUsd("gemini-3.8-flash", u, DEC).toFixed()).toBe("4.5");
+    expect(computeCostUsd("gemini-3.8-flash", u, new Date("2026-12-31T23:59:59Z")).toFixed()).toBe("4.5");
+    expect(computeCostUsd("gemini-3.8-flash", u, new Date("2027-01-01T00:00:00Z")).toFixed()).toBe("9");
+  });
+
+  it("maps usageMetadata: thinking tokens bill as output, cached prompt tokens as cache reads", () => {
+    const u = geminiUsage({ promptTokenCount: 2000, cachedContentTokenCount: 500, candidatesTokenCount: 200, thoughtsTokenCount: 100 });
+    expect(u).toEqual({ input_tokens: 1500, output_tokens: 300, cache_read_input_tokens: 500, cache_creation_input_tokens: 0 });
+    expect(geminiUsage(undefined)).toEqual({ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+  });
+
+  it("records Gemini calls with the Gemini pricing source", async () => {
+    const db = new FakeDb();
+    await recordUsage({ model: "gemini-3.5-flash-lite", purpose: "assess:test", usage: { input_tokens: 684, output_tokens: 213 }, at: DEC, db: db.query });
+    expect(db.usage[0]).toMatchObject({ cost_usd: "0.0007377", pricing_ref: GEMINI_PRICING_REF });
+  });
+
+  it("refuses unpriced Gemini ids rather than guess (gemini-3.5-flash is not on the pricing page)", () => {
+    expect(() => computeCostUsd("gemini-3.5-flash", { input_tokens: 1, output_tokens: 1 })).toThrow(/No pricing/);
+  });
+});
 
 describe("AI cost calculation", () => {
   it("prices Haiku 5.5 at $0.10 in / $0.50 out per MTok", () => {

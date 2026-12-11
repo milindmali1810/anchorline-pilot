@@ -2,7 +2,8 @@
 // Guarantees: article text is wrapped as untrusted data; output is schema-validated (zod); the evidence quote must be
 // a verbatim substring of the retrieved text (whitespace-normalised only); the symbol must be one we supplied;
 // instruction-like text or the model's own flag marks injection and rejects the assessment; one call per
-// (event id, PROMPT_VERSION) ever; every call is metered in ai_usage.
+// (event id, PROMPT_VERSION) ever; every call is metered in ai_usage. Provider: Gemini when GEMINI_API_KEY is set,
+// else Anthropic; the guards above apply identically to both.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { AssessmentOutput, PROMPT_VERSION } from "@/contracts/intel";
@@ -10,10 +11,14 @@ import { EVENT_TYPES } from "@/contracts/policy";
 import { type Query, defaultQuery } from "@/news/sources";
 import { isPlausibleUsTicker, normalizeWhitespace, truncateBytes } from "@/news/util";
 import type { StoredEvent } from "./prefilter";
-import { checkAiBudget, recordUsage } from "./usage";
+import { type TokenUsage, checkAiBudget, recordUsage } from "./usage";
+import { type GeminiClient, geminiEnabled, geminiJsonSchema, geminiUsage, getGeminiClient, readGeminiReply } from "./gemini";
+import { ThinkingLevel } from "@google/genai";
 import type { Decimal } from "@/lib/money";
 
 export const ASSESS_MODEL = "claude-haiku-5-5";
+/** Stable, pinned Flash-Lite id (DECISIONS D5, Gemini switch). */
+export const ASSESS_GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const ASSESS_MAX_TOKENS = 2048;
 const MAX_ARTICLE_BYTES = 6000;
 export const MIN_EVIDENCE_CHARS = 15;
@@ -119,8 +124,57 @@ export interface AssessResult {
   cached: boolean;
 }
 
+interface ModelReply {
+  model: string; // the requested model id (what we price by)
+  usage: TokenUsage;
+  requestId: string | null;
+  text: string;
+  failure: "refusal" | "truncated" | null;
+}
+
+async function callAnthropic(client: MessagesClient, user: string): Promise<ModelReply> {
+  const msg = await client.messages.create({
+    model: ASSESS_MODEL,
+    max_tokens: ASSESS_MAX_TOKENS,
+    system: SYSTEM_PROMPT,
+    messages: [{ role: "user", content: user }],
+    output_config: { effort: "low", format: zodOutputFormat(AssessmentOutput) },
+  });
+  return {
+    model: ASSESS_MODEL,
+    usage: msg.usage,
+    requestId: (msg as { _request_id?: string | null })._request_id ?? null,
+    text: msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""),
+    failure: msg.stop_reason === "refusal" ? "refusal" : msg.stop_reason === "max_tokens" ? "truncated" : null,
+  };
+}
+
+async function callGemini(client: GeminiClient, user: string): Promise<ModelReply> {
+  const res = await client.models.generateContent({
+    model: ASSESS_GEMINI_MODEL,
+    contents: user,
+    config: {
+      systemInstruction: SYSTEM_PROMPT,
+      maxOutputTokens: ASSESS_MAX_TOKENS,
+      responseMimeType: "application/json",
+      responseJsonSchema: geminiJsonSchema(AssessmentOutput),
+      thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL }, // classification: near-off thinking
+    },
+  });
+  const r = readGeminiReply(res);
+  return {
+    model: ASSESS_GEMINI_MODEL,
+    usage: geminiUsage(res.usageMetadata),
+    requestId: res.responseId ?? null,
+    text: r.text,
+    failure: r.failure === "blocked" ? "refusal" : r.failure,
+  };
+}
+
 export interface AssessOpts {
   client?: MessagesClient;
+  /** Gemini client; when omitted, Gemini is used iff GEMINI_API_KEY is set and no Anthropic `client` was given. */
+  gemini?: GeminiClient;
   now: Date;
   budgetUsd?: Decimal.Value;
   db?: Query;
@@ -179,29 +233,24 @@ export async function assessEvent(ev: StoredEvent, opts: AssessOpts): Promise<As
   const fields = articleFields(ev);
   const heuristicInjection = fields.some(detectInjection);
 
-  // 5. Model call.
-  const client = opts.client ?? getClient();
-  const msg = await client.messages.create({
-    model: ASSESS_MODEL,
-    max_tokens: ASSESS_MAX_TOKENS,
-    system: SYSTEM_PROMPT,
-    messages: [{ role: "user", content: buildUserMessage(ev, candidates) }],
-    output_config: { effort: "low", format: zodOutputFormat(AssessmentOutput) },
-  });
+  // 5. Model call (Gemini when configured, else Anthropic). Both return the same shape.
+  const user = buildUserMessage(ev, candidates);
+  const gemini = opts.gemini ?? (opts.client ? null : geminiEnabled() ? getGeminiClient() : null);
+  const reply = gemini ? await callGemini(gemini, user) : await callAnthropic(opts.client ?? getClient(), user);
 
   // 6. Meter the call before anything can fail.
   const rec = await recordUsage({
-    model: ASSESS_MODEL, // price by the requested model id
+    model: reply.model, // price by the requested model id
     purpose: `assess:${PROMPT_VERSION}`,
-    usage: msg.usage,
-    requestId: (msg as { _request_id?: string | null })._request_id ?? null,
+    usage: reply.usage,
+    requestId: reply.requestId,
     at: opts.now,
     db,
   });
   const usage: AssessUsage = {
-    model: ASSESS_MODEL, // price by the requested model id
-    inputTokens: msg.usage.input_tokens,
-    outputTokens: msg.usage.output_tokens,
+    model: reply.model,
+    inputTokens: reply.usage.input_tokens,
+    outputTokens: reply.usage.output_tokens,
     costUsd: rec.costUsd,
     aiUsageId: rec.id,
   };
@@ -209,10 +258,10 @@ export async function assessEvent(ev: StoredEvent, opts: AssessOpts): Promise<As
   // 7. Validate.
   let output: AssessmentOutput | null = null;
   let rejectedReason: string | null = null;
-  if (msg.stop_reason === "refusal") rejectedReason = "model_refusal";
-  else if (msg.stop_reason === "max_tokens") rejectedReason = "invalid_output:truncated";
+  if (reply.failure === "refusal") rejectedReason = "model_refusal";
+  else if (reply.failure === "truncated") rejectedReason = "invalid_output:truncated";
   else {
-    const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    const text = reply.text;
     try {
       const parsed = AssessmentOutput.safeParse(JSON.parse(text));
       if (parsed.success) output = parsed.data;

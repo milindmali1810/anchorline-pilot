@@ -1,11 +1,13 @@
 // AI usage metering + daily budget guard (owner: AI/Intel).
-// Every Anthropic API call is recorded in ai_usage with tokens from response.usage and a cost computed here.
+// Every LLM API call (Anthropic or Gemini) is recorded in ai_usage with the response's token counts and a cost
+// computed here.
 // The guard only gates NEW assessments; exits, risk checks and reporting never call it.
 import { D, Decimal } from "@/lib/money";
 import { ET, dateIn, zonedToUtc } from "@/lib/time";
 import { type Query, defaultQuery } from "@/news/sources";
 
 export const PRICING_REF = "claude-api skill model table cached 2026-11-03";
+export const GEMINI_PRICING_REF = "https://ai.google.dev/gemini-api/docs/pricing (Standard paid tier) read 2026-12-11";
 
 interface ModelPrice {
   inputPerMTok: string;
@@ -16,6 +18,10 @@ interface ModelPrice {
   longOutputPerMTok?: string;
   /** Listed cache-read price; when absent we bill cache reads at the full input rate (conservative). */
   cacheReadPerMTok?: string;
+  /** Where the price came from (stored in ai_usage.pricing_ref); defaults to PRICING_REF. */
+  ref?: string;
+  /** A published price change: from this UTC instant these rates replace the ones above. */
+  next?: { fromUtc: string; inputPerMTok: string; outputPerMTok: string; cacheReadPerMTok?: string };
 }
 
 /**
@@ -33,6 +39,19 @@ export const PRICING: Readonly<Record<string, ModelPrice>> = Object.freeze({
     longOutputPerMTok: "2.50",
   },
   "claude-sonnet-5-5": { inputPerMTok: "2", outputPerMTok: "10", cacheReadPerMTok: "0.10" },
+  /**
+   * Gemini, Standard paid tier, per MTok, VERIFIED on the official pricing page on 2026-12-11. Output prices
+   * include thinking tokens; no prompt-size tiers are listed for these models. Cache-read = context caching price
+   * (implicit caching; we create no explicit caches, so no storage charge applies).
+   */
+  "gemini-3.5-flash-lite": { inputPerMTok: "0.30", outputPerMTok: "2.50", cacheReadPerMTok: "0.03", ref: GEMINI_PRICING_REF },
+  "gemini-3.8-flash": {
+    inputPerMTok: "0.75", // "through December 31, 2026"
+    outputPerMTok: "3.75",
+    cacheReadPerMTok: "0.075",
+    ref: GEMINI_PRICING_REF,
+    next: { fromUtc: "2027-01-01T00:00:00Z", inputPerMTok: "1.50", outputPerMTok: "7.50", cacheReadPerMTok: "0.15" }, // "starting January 1, 2027"
+  },
 });
 const CACHE_WRITE_MULTIPLIER = "1.25";
 
@@ -43,10 +62,11 @@ export interface TokenUsage {
   cache_creation_input_tokens?: number | null;
 }
 
-/** Pure: USD cost of one call. Throws for an unpriced model (we never record a guessed cost). */
-export function computeCostUsd(model: string, u: TokenUsage): Decimal {
-  const p = PRICING[model];
-  if (!p) throw new Error(`No pricing for model ${model}; add it to PRICING with a source before calling it`);
+/** Pure: USD cost of one call made at `at`. Throws for an unpriced model (we never record a guessed cost). */
+export function computeCostUsd(model: string, u: TokenUsage, at: Date = new Date()): Decimal {
+  const listed = PRICING[model];
+  if (!listed) throw new Error(`No pricing for model ${model}; add it to PRICING with a source before calling it`);
+  const p: ModelPrice = listed.next && at.getTime() >= Date.parse(listed.next.fromUtc) ? { ...listed, ...listed.next } : listed;
   const cacheRead = u.cache_read_input_tokens ?? 0;
   const cacheWrite = u.cache_creation_input_tokens ?? 0;
   const promptTokens = u.input_tokens + cacheRead + cacheWrite;
@@ -72,13 +92,14 @@ export async function recordUsage(args: {
   db?: Query;
 }): Promise<{ id: string; costUsd: string }> {
   const db = args.db ?? defaultQuery;
-  const cost = computeCostUsd(args.model, args.usage).toFixed();
+  const at = args.at ?? new Date();
+  const cost = computeCostUsd(args.model, args.usage, at).toFixed();
   const rows = await db<{ id: string }>(
     `insert into ai_usage (at, model, purpose, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
        cost_usd, pricing_ref, request_id)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning id`,
     [
-      (args.at ?? new Date()).toISOString(),
+      at.toISOString(),
       args.model,
       args.purpose,
       args.usage.input_tokens,
@@ -86,7 +107,7 @@ export async function recordUsage(args: {
       args.usage.cache_read_input_tokens ?? 0,
       args.usage.cache_creation_input_tokens ?? 0,
       cost,
-      PRICING_REF,
+      PRICING[args.model].ref ?? PRICING_REF,
       args.requestId ?? null,
     ],
   );

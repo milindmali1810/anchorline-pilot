@@ -43,6 +43,31 @@ Chosen: option 2. cron-job.org calls `GET /api/jobs/tick?trigger=scheduler` ever
 - Cost is metered from each response's `usage` and stored per call.
 - The model choice follows the directive's "economical models for routine classification".
 
+**Gemini switch (AI engineer, 2026-12-11).** The owner has a Gemini key and no Anthropic key. When `GEMINI_API_KEY` is set, both LLM uses go to Gemini through Google's official SDK `@google/genai` 3.9.0 (`models.generateContent`). Without it, the Anthropic path above runs unchanged. Every guard is the same on both paths:
+- prompts, untrusted-data wrapping and zod re-validation;
+- the verbatim evidence check, the candidate-symbol check and the injection regex plus model flag;
+- the daily budget, and one assessment per (event, PROMPT_VERSION).
+- **Models.** Pinned stable ids from the key's model list (no `*-latest` aliases, no previews):
+  - **Event assessment: `gemini-3.5-flash-lite`.** The newest stable Flash-Lite. Thinking is set to `minimal`, which is its default and the level Google recommends for classification.
+  - **Policy emails: `gemini-3.8-flash`.** Google calls it its most intelligent Flash model. Thinking is set to `medium`, its default; it does not support `minimal`.
+  - `gemini-3.5-flash`, `gemini-2.5-flash` and `gemini-2.5-pro` are listed for the key, but none has a price on the pricing page, so we don't use them.
+- **Prices.** Standard paid tier, per MTok. VERIFIED on 2026-12-11 at https://ai.google.dev/gemini-api/docs/pricing, which now redirects to aistudio.google.com/docs/pricing. Google labels the output price "including thinking tokens", so we bill `thoughtsTokenCount` as output.
+  - `gemini-3.5-flash-lite`: $0.30 in, $2.50 out, $0.03 for cached input.
+  - `gemini-3.8-flash`: $0.75 / $3.75 / $0.075 through 31 Dec 2026. From 1 Jan 2027 it is $1.50 / $7.50 / $0.15; the code applies this by call date.
+  - Neither model lists prompt-size tiers.
+- **Usage mapping.**
+  - input = `promptTokenCount` − `cachedContentTokenCount`; the cached tokens are billed at the cache price. We assume the cached tokens are a subset of the prompt tokens, as the SDK docs say.
+  - output = `candidatesTokenCount` + `thoughtsTokenCount`.
+- **Structured output.** `responseJsonSchema` comes from `z.toJSONSchema`, reduced to the keywords the SDK documents. That drops `$schema` and `maxLength`; Google strips `maxLength` anyway. zod still enforces every bound afterwards.
+- **Free tier.** If this key is on the free tier, Google's terms say free-tier prompts and responses are "Used to improve our products" (the pricing table says Yes for free, No for paid). Our prompts contain public news text and the assessors' policy emails. The tier of the key is UNKNOWN from the API.
+  - On the free tier, the actual bill is $0, but `ai_usage` still records the paid-tier price. That makes the budget guard conservative.
+  - Free-tier rate limits also apply. Google publishes per-model RPM/RPD only on the account's AI Studio rate-limit page, so the limits for this key are UNKNOWN. RPD resets at midnight Pacific.
+  - A 429 is retried up to 3 attempts in total, with backoff capped at 10 s. After that the event is skipped for that tick.
+- **Live check (`scripts/llm-smoke.ts`, 2026-12-11, FIXTURE article).**
+  - Assessment: 684 in / 213 out = $0.0007377.
+  - Policy email: 1,358 in / 2,196 out, including thinking = $0.0092535.
+  - At about 1,000 assessments a day that is roughly $0.75–1.10. That is close to the $1 default `AI_DAILY_BUDGET_USD`, so set it explicitly (the example uses 3).
+
 ## D6 — Paper-only enforcement (immutable)
 The broker client hard-codes the paper host and refuses to start if the base URL isn't it. At boot it checks the account ID against `ALPACA_EXPECTED_ACCOUNT_ID`. No email or policy can change either.
 

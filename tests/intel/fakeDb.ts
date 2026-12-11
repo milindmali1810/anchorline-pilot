@@ -63,7 +63,7 @@ export class FakeDb {
     }
     if (sql.startsWith("insert into ai_usage")) {
       const id = randomUUID();
-      this.usage.push({ id, at: p[0], model: p[1], purpose: p[2], input_tokens: p[3], output_tokens: p[4], cost_usd: p[7], pricing_ref: p[8], request_id: p[9] });
+      this.usage.push({ id, at: p[0], model: p[1], purpose: p[2], input_tokens: p[3], output_tokens: p[4], cache_read_tokens: p[5], cache_write_tokens: p[6], cost_usd: p[7], pricing_ref: p[8], request_id: p[9] });
       return [{ id }];
     }
     if (sql.startsWith("insert into system_state") && sql.includes("where system_state.updated_at <=")) {
