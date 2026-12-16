@@ -85,6 +85,41 @@ describe("daily report rendering", () => {
     expect(r.html).not.toContain("<2>");
   });
 
+  it("shows the full buy reason, the plain exit explanation and why other ideas were not traded", () => {
+    const r = renderDailyReport(
+      base({
+        asOf: new Date("2026-12-17T13:31:00Z"),
+        periodStart: new Date("2026-12-16T13:31:00Z"),
+        trades: [
+          {
+            side: "buy", symbol: "NDSN", qty: "17", avg_price: "324.92", at: "2026-12-16T15:01:31Z",
+            rationale: 'earnings_beat (edgar:8-K, https://www.sec.gov/Archives/edgar/data/72331/000007233126000085/0000072331-26-000085-index.htm): "Adjusted earnings per diluted share were $3.52, also a quarterly record". Score 0.700202 >= threshold 0.58',
+            exit_reason: null, news_url: "https://www.sec.gov/Archives/edgar/data/72331/x-index.htm", order_rationale: "entry",
+          },
+          {
+            side: "sell", symbol: "NDSN", qty: "17", avg_price: "318.54", at: "2026-12-16T15:19:14Z", rationale: null, exit_reason: "thesis_invalidated", news_url: null,
+            order_rationale: "Exit (thesis_invalidated) 17 of 17 NDSN held (position p-1): NDSN: failed confirmation, price 318.6 < event-reference 319.9 17.7 min after entry (window 30).",
+          },
+          {
+            side: "sell", symbol: "QBTS", qty: "583", avg_price: "8.75", at: "2026-12-16T14:50:45Z", rationale: null, exit_reason: "thesis_invalidated", news_url: null,
+            order_rationale: "Exit (thesis_invalidated) 583 of 583 QBTS held (position p-2)",
+          },
+        ],
+        activity: { newsEvents: 900, assessments: 170, candidates: 138, traded: 2, topRejects: [{ reason: "gates:magnitude_min", count: 30 }], bestScore: "0.77", bestThreshold: "0.58" },
+      }),
+    );
+    const t = r.text;
+    expect(t).toMatch(/BUY  NDSN 17 @ \$324\.92 .* — earnings_beat: "Adjusted earnings per diluted share were \$3\.52, also a quarterly record"\. Score 0\.700202 >= threshold 0\.58/);
+    expect(t).toMatch(/SELL NDSN 17 @ \$318\.54 .* — exit: thesis_invalidated — NDSN: failed confirmation, price 318\.6 < event-reference 319\.9/);
+    // no stored explanation (exits before 17 Dec 2026): the plain meaning of the code, never the internal note
+    expect(t).toMatch(/SELL QBTS 583 @ \$8\.75 .* — exit: thesis_invalidated — the news case failed: the price fell back below its pre-news level/);
+    expect(t).not.toMatch(/position p-2/);
+    expect(t).toMatch(/Other ideas: 136 of 138 scored candidates not traded \(news items 900, assessed by the model 170\)\./);
+    expect(t).toMatch(/Top rejection reasons: gates:magnitude_min \(30\)\./);
+    expect(r.html).toContain("Other ideas: 136 of 138");
+    expect(r.html).toContain("failed confirmation");
+  });
+
   it("explains a no-trade day from candidate records", () => {
     const r = renderDailyReport(
       base({

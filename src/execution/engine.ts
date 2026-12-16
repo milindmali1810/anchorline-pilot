@@ -397,7 +397,7 @@ export async function exitPosition(
   client: ExecutionBroker,
   positionId: string,
   reason: ExitReason,
-  opts: { type: "market" | "limit"; limitPrice?: string; qty?: string; policyVersion?: number },
+  opts: { type: "market" | "limit"; limitPrice?: string; qty?: string; policyVersion?: number; note?: string },
   depsIn?: Partial<ExecDeps>,
 ): Promise<ExitResult> {
   const d = deps(depsIn);
@@ -456,7 +456,7 @@ export async function exitPosition(
       limitPrice: opts.limitPrice,
       positionId: pos.id,
       exitReason: reason,
-      rationale: `Exit (${reason}) ${qty} of ${held} ${pos.symbol} held (position ${pos.id})`,
+      rationale: `Exit (${reason}) ${qty} of ${held} ${pos.symbol} held (position ${pos.id})${opts.note?.trim() ? `: ${opts.note.trim()}` : ""}`,
     },
     sellDecision(pos, opts.policyVersion, d.now(), `exit ${reason}: qty ${qty} <= broker-held ${held}`),
     { positionId: pos.id, seq, timeInForce: "day" },

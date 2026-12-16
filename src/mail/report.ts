@@ -21,6 +21,8 @@ export interface TradeRow {
   rationale: string | null;
   exit_reason: string | null;
   news_url: string | null;
+  /** Rationale of the order intent behind this fill (for a sell: the plain-English exit explanation). */
+  order_rationale?: string | null;
 }
 export interface ClosedTrade {
   symbol: string;
@@ -102,6 +104,41 @@ const signedPct = (num: string, den: string | number) => {
 const money = (v: string | null) => (v === null ? "UNKNOWN" : `$${usd(v)}`);
 const qty = (v: string) => D(v).toFixed();
 const one = (s: string | null, n = 110) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+/** Buy reason without the "(source, url)" aside (the link is shown on its own), so the quoted evidence and score fit. */
+const buyReason = (r: string | null) => {
+  const s = one((r ?? "").replace(/\s*\([^()]*https?:\/\/[^()]*\)/g, ""), 2000);
+  const m = /^([^:]+): "(.*)"\. (.*)$/.exec(s);
+  if (!m) return one(s, 260);
+  const quote = m[2].length > 160 ? `${m[2].slice(0, 157).trimEnd()}…` : m[2];
+  return `${m[1]}: "${quote}". ${one(m[3], 160)}`;
+};
+/** Plain-English meaning of each exit reason code (STRATEGY exits), used when no specific explanation was stored. */
+const EXIT_PLAIN: Record<string, string> = {
+  take_profit: "price reached the take-profit level",
+  stop_loss: "price hit the stop-loss",
+  trailing_stop: "price fell back to the trailing stop after a gain",
+  thesis_invalidated: "the news case failed: the price fell back below its pre-news level within 30 minutes of buying, or the story was contradicted or retracted",
+  time_stop: "the trade did not move within its time limit",
+  holding_deadline: "reached the 3-trading-day sell-by time",
+  pilot_end: "the pilot is ending: everything is sold",
+  policy_change: "a verified rule change required selling",
+  concentration_trim: "the position grew above the per-stock limit and was trimmed",
+  drawdown_flatten: "the portfolio loss limit was hit: everything is sold",
+  manual_flatten: "sold on the owner's instruction",
+};
+const sellReason = (t: TradeRow) => {
+  const code = t.exit_reason ?? "UNKNOWN";
+  const stored = /\(position [^)]+\):\s*(.+)$/.exec(t.order_rationale ?? "")?.[1];
+  const why = stored ? one(stored, 200) : EXIT_PLAIN[code];
+  return `exit: ${code}${why ? ` — ${why}` : ""}`;
+};
+/** On a day with trades, still say why the other scored ideas were not traded. */
+function notTradedLines(d: DailyReportData): string[] {
+  const a = d.activity;
+  const L = [`Other ideas: ${Math.max(0, a.candidates - a.traded)} of ${a.candidates} scored candidates not traded (news items ${a.newsEvents}, assessed by the model ${a.assessments}).`];
+  if (a.topRejects.length) L.push(`Top rejection reasons: ${a.topRejects.map((r) => `${one(r.reason, 60)} (${r.count})`).join("; ")}.`);
+  return L;
+}
 const when = (iso: string) => `${fmtEt(new Date(iso))} / ${fmtIst(new Date(iso))}`;
 
 function accountLines(s: Snapshot | null, completed: number): string[] {
@@ -168,9 +205,10 @@ export function renderDailyReport(d: DailyReportData): { subject: string; text: 
     L.push("No trades — why:", ...noTradesWhy(d, pilotStarted).map((s) => `  ${s}`));
   } else {
     cap(d.trades, 12, (t) => [
-      `${t.side.toUpperCase().padEnd(4)} ${t.symbol} ${qty(t.qty)} @ $${usd(t.avg_price)} (${fmtEt(new Date(t.at))}) — ${t.side === "sell" ? `exit: ${t.exit_reason ?? "UNKNOWN"}` : one(t.rationale) || "reason UNKNOWN"}`,
+      `${t.side.toUpperCase().padEnd(4)} ${t.symbol} ${qty(t.qty)} @ $${usd(t.avg_price)} (${fmtEt(new Date(t.at))}) — ${t.side === "sell" ? sellReason(t) : buyReason(t.rationale) || "reason UNKNOWN"}`,
       ...(t.side === "buy" ? [`     news: ${t.news_url ?? "UNKNOWN"}`] : []),
     ]);
+    L.push(...notTradedLines(d));
   }
 
   L.push("", `COMPLETED TRADES SINCE LAST REPORT (${d.closed.length})`);
@@ -311,12 +349,14 @@ export async function loadDailyReportData(asOf: Date): Promise<DailyReportData> 
   const pv = await q<{ version: number }>("select max(version) as version from policy_versions where effective_at <= $1", [asOfIso]);
   const trades = await q<Record<string, unknown>>(
     `select f.side, f.symbol, sum(f.qty) as qty, sum(f.qty * f.price) / nullif(sum(f.qty), 0) as avg_price,
-            min(f.transaction_time) as at, p.rationale, p.exit_reason, n.canonical_url
+            min(f.transaction_time) as at, p.rationale, p.exit_reason, n.canonical_url, ti.rationale as order_rationale
        from fills f
        left join positions p on p.id = f.position_id
        left join news_events n on n.id = p.news_event_id
+       left join orders o on o.id = f.order_id
+       left join trade_intents ti on ti.id = o.intent_id
       where f.transaction_time > $1 and f.transaction_time <= $2
-      group by f.order_id, f.side, f.symbol, p.rationale, p.exit_reason, n.canonical_url
+      group by f.order_id, f.side, f.symbol, p.rationale, p.exit_reason, n.canonical_url, ti.rationale
       order by min(f.transaction_time)`,
     [fromIso, asOfIso],
   );
@@ -366,6 +406,7 @@ export async function loadDailyReportData(asOf: Date): Promise<DailyReportData> 
       rationale: str(t.rationale),
       exit_reason: str(t.exit_reason),
       news_url: str(t.canonical_url),
+      order_rationale: str(t.order_rationale),
     })),
     closed: await closedBetween(from, asOf),
     completedTotal: Number(completed[0]?.n ?? 0),
@@ -542,10 +583,12 @@ export function renderDailyHtml(d: DailyReportData): string {
           esc(qty(t.qty)),
           $(t.avg_price),
           esc(fmtEt(new Date(t.at))),
-          t.side === "sell" ? esc(`Exit: ${t.exit_reason ?? "UNKNOWN"}`) : `${esc(one(t.rationale) || "reason UNKNOWN")}<br>${link(t.news_url, "Source news")}`,
+          t.side === "sell" ? esc(sellReason(t).replace(/^exit/, "Exit")) : `${esc(buyReason(t.rationale) || "reason UNKNOWN")}<br>${link(t.news_url, "Source news")}`,
         ]),
         [2, 3],
-      ) + more(d.trades.length, 12)
+      ) +
+      more(d.trades.length, 12) +
+      `<div style="font-size:13px;color:${C.ink};line-height:1.5;margin-top:8px">${notTradedLines(d).map(esc).join("<br>")}</div>`
     : `<div style="background:${C.page};border-radius:8px;padding:10px 12px"><div style="font-size:13px;font-weight:600;margin-bottom:4px">No trades — why</div><ul style="margin:0;padding-left:18px;font-size:13px;color:${C.ink};line-height:1.5">${noTradesWhy(d, pilotStarted).map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div>`;
   rows.push(sectionHtml("Trades since the last report", d.trades.length, trades));
 

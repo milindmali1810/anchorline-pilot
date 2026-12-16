@@ -278,6 +278,15 @@ describe("exits and stops", () => {
     expect(broker.calls).toContain("submitOrder:sell:market:4");
   });
 
+  it("keeps the strategy's own exit explanation on the exit intent", async () => {
+    const { store, broker, deps } = setup();
+    const pos = seedOpen(store, broker, "10");
+    const note = "ACME: failed confirmation, price 99 < event-reference 100 4.0 min after entry (window 30).";
+    await exitPosition(broker, pos.id, "thesis_invalidated", { type: "market", note }, deps);
+    const exit = store.intents.find((x) => x.input.purpose === "exit");
+    expect(exit?.input.rationale).toMatch(/^Exit \(thesis_invalidated\) 10 of 10 ACME held \(position [^)]+\): ACME: failed confirmation/);
+  });
+
   it("cancelOpenEntries cancels only our open buy entries matching the filter", async () => {
     const { broker } = setup();
     const ours = makeOrder({ clientOrderId: "al-entry-ACME-x-1", status: "new" });

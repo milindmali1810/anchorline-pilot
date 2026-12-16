@@ -101,7 +101,7 @@ export interface TickDeps {
     client: TickBroker,
     positionId: string,
     reason: ExitReason,
-    opts: { type: "market" | "limit"; qty?: string; policyVersion?: number },
+    opts: { type: "market" | "limit"; qty?: string; policyVersion?: number; note?: string },
   ): Promise<ExitResult>;
   cancelOpenEntries(client: TickBroker, filter: { submittedBefore?: Date }): Promise<{ cancelled: string[]; failed: { orderId: string; error: string }[] }>;
   openPosition(client: TickBroker, input: OpenPositionInput): Promise<{ positionId: string | null; submit: SubmitResult }>;
@@ -577,7 +577,7 @@ async function exitsPhase(r: Run): Promise<PhaseResult> {
       continue;
     }
     if (!r.canAct("risk")) break;
-    const res = await deps.exitPosition(client, pos.id, x.reason, { type: "market", qty: x.qty, policyVersion: st.policy?.version });
+    const res = await deps.exitPosition(client, pos.id, x.reason, { type: "market", qty: x.qty, policyVersion: st.policy?.version, note: x.rationale });
     results.push({ symbol: x.symbol, reason: x.reason, status: res.status, ...(res.error ? { error: res.error.slice(0, 120) } : {}) });
   }
   return {
