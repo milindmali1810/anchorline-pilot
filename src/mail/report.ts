@@ -2,7 +2,7 @@
 // Loaders (SQL) are separate from renderers (pure functions of ReportData) so formatting is testable.
 import { IMMUTABLE } from "@/contracts/policy";
 import { D, usd } from "@/lib/money";
-import { dateIn, ET, fmtEt, fmtIst, IST, zonedToUtc } from "@/lib/time";
+import { dateIn, ET, fmtEt, fmtIst, hhmmIn, IST, zonedToUtc } from "@/lib/time";
 import { q } from "@/lib/db";
 
 export interface Snapshot {
@@ -104,14 +104,6 @@ const signedPct = (num: string, den: string | number) => {
 const money = (v: string | null) => (v === null ? "UNKNOWN" : `$${usd(v)}`);
 const qty = (v: string) => D(v).toFixed();
 const one = (s: string | null, n = 110) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-/** Buy reason without the "(source, url)" aside (the link is shown on its own), so the quoted evidence and score fit. */
-const buyReason = (r: string | null) => {
-  const s = one((r ?? "").replace(/\s*\([^()]*https?:\/\/[^()]*\)/g, ""), 2000);
-  const m = /^([^:]+): "(.*)"\. (.*)$/.exec(s);
-  if (!m) return one(s, 260);
-  const quote = m[2].length > 160 ? `${m[2].slice(0, 157).trimEnd()}…` : m[2];
-  return `${m[1]}: "${quote}". ${one(m[3], 160)}`;
-};
 /** Plain-English meaning of each exit reason code (STRATEGY exits), used when no specific explanation was stored. */
 const EXIT_PLAIN: Record<string, string> = {
   take_profit: "price reached the take-profit level",
@@ -126,19 +118,6 @@ const EXIT_PLAIN: Record<string, string> = {
   drawdown_flatten: "the portfolio loss limit was hit: everything is sold",
   manual_flatten: "sold on the owner's instruction",
 };
-const sellReason = (t: TradeRow) => {
-  const code = t.exit_reason ?? "UNKNOWN";
-  const stored = /\(position [^)]+\):\s*(.+)$/.exec(t.order_rationale ?? "")?.[1];
-  const why = stored ? one(stored, 200) : EXIT_PLAIN[code];
-  return `exit: ${code}${why ? ` — ${why}` : ""}`;
-};
-/** On a day with trades, still say why the other scored ideas were not traded. */
-function notTradedLines(d: DailyReportData): string[] {
-  const a = d.activity;
-  const L = [`Other ideas: ${Math.max(0, a.candidates - a.traded)} of ${a.candidates} scored candidates not traded (news items ${a.newsEvents}, assessed by the model ${a.assessments}).`];
-  if (a.topRejects.length) L.push(`Top rejection reasons: ${a.topRejects.map((r) => `${one(r.reason, 60)} (${r.count})`).join("; ")}.`);
-  return L;
-}
 const when = (iso: string) => `${fmtEt(new Date(iso))} / ${fmtIst(new Date(iso))}`;
 
 function accountLines(s: Snapshot | null, completed: number): string[] {
@@ -172,74 +151,255 @@ function costLines(c: CostSummary): string[] {
   return L;
 }
 
-function noTradesWhy(d: DailyReportData, pilotStarted: boolean): string[] {
-  if (!pilotStarted)
-    return [`The pilot has not started: the first US session is ${IMMUTABLE.pilotStartSession} (opens 09:30 ET / 20:00 IST). No orders have been placed.`];
-  const a = d.activity;
-  const L = [`News items ingested: ${a.newsEvents} · assessed by the model: ${a.assessments} · scored candidates: ${a.candidates} · approved to trade: ${a.traded}.`];
-  if (a.candidates === 0) L.push(a.newsEvents === 0 ? "No qualifying news arrived in the period (quiet market or no source updates)." : "No news item passed the evidence/relevance stage, so nothing reached scoring.");
-  if (a.bestScore !== null) L.push(`Best candidate score ${D(a.bestScore).toFixed(3)} vs threshold ${a.bestThreshold === null ? "UNKNOWN" : D(a.bestThreshold).toFixed(3)}.`);
-  if (a.topRejects.length) L.push(`Top rejection reasons: ${a.topRejects.map((r) => `${one(r.reason, 60)} (${r.count})`).join("; ")}.`);
-  L.push("The system does not force trades to meet the 20-trade target.");
-  return L;
+// ---------- daily report: one view model, rendered as text and as HTML ----------
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "16 Dec 09:47 ET": short enough to read at a glance inside a one-day report. */
+const short = (d: Date, tz: string, label: string) => {
+  const [, m, day] = dateIn(d, tz).split("-");
+  return `${Number(day)} ${MON[Number(m) - 1]} ${hhmmIn(d, tz)} ${label}`;
+};
+const etShort = (iso: string) => short(new Date(iso), ET, "ET");
+const count = (n: number) => n.toLocaleString("en-US");
+const dollars = (v: string) => `$${commas(usd(v))}`;
+const signedDollars = (v: string) => `${D(v).isNegative() ? "-" : "+"}$${commas(usd(D(v).abs()))}`;
+const cents = (v: string) => (D(v).gt(0) && D(v).lt(0.01) ? "under $0.01" : `$${D(v).toFixed(2)}`);
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** Plain words for each check a candidate can fail (src/strategy/score.ts gate names). */
+const CHECK_PLAIN: Record<string, string> = {
+  event_type_allowed: "a type of news the rules don't trade",
+  source_allowed: "news source not on the allowed list",
+  bullish: "news not good for the stock",
+  p_bullish_min: "AI not sure enough the news is good",
+  magnitude_min: "news too small to move the price",
+  primary_subject: "the company was not the main subject",
+  novelty_new: "old or repeated news",
+  evidence_verified: "quote not found in the source",
+  no_injection_signal: "text tried to give instructions (ignored)",
+  no_contradicting_bearish: "bad news about the company in the last 24 hours",
+  confirmation_r_ex: "share price did not confirm the news",
+  freshness: "news too old",
+  liquidity_price: "share price below the minimum",
+  liquidity_adv: "stock trades too little",
+  liquidity_spread: "gap between buy and sell price too wide",
+};
+/** Turns recorded reject reasons into plain words, merges them, and keeps the top 3. A candidate can fail several checks. */
+function plainReasons(raw: { reason: string; count: number }[]): { reasons: { reason: string; count: number }[]; multi: boolean } {
+  const m = new Map<string, number>();
+  const add = (k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  let multi = false;
+  for (const { reason: s, count: n } of raw) {
+    if (s.startsWith("gates:")) {
+      const gs = s.slice(6).split(",").map((g) => g.trim()).filter(Boolean);
+      if (gs.length > 1) multi = true;
+      for (const g of gs) add(CHECK_PLAIN[g] ?? g.replace(/_/g, " "), n);
+    } else if (s.startsWith("score")) add("overall score below the bar", n);
+    else if (s.startsWith("assessment:not_relevant")) add("not a specific company event", n);
+    else if (s.startsWith("assessment")) add("failed the AI news check", n);
+    else if (s.startsWith("risk:")) add("blocked by a risk limit", n);
+    else if (s.startsWith("size")) add("trade size not possible within the limits", n);
+    else if (s.startsWith("market_data_unavailable")) add("no market price available", n);
+    else add(one(s, 60), n);
+  }
+  const reasons = [...m].map(([reason, n]) => ({ reason, count: n })).sort((a, b) => b.count - a.count).slice(0, 3);
+  return { reasons, multi };
 }
 
-/** Pure renderer. Kept skimmable (< ~60 lines): lists are capped with "+N more". */
-export function renderDailyReport(d: DailyReportData): { subject: string; text: string; html: string } {
+interface BuyView { t: TradeRow; what: string; facts: string | null }
+interface SellView { symbol: string; qty: string; price: string | null; at: string; entry: string | null; pnl: string | null | undefined; why: string; detail: string | null }
+
+/** Buy reason in plain words: the news and its quote, then the numbers that made it pass. */
+function buyView(t: TradeRow): BuyView {
+  const s = one((t.rationale ?? "").replace(/\s*\([^()]*https?:\/\/[^()]*\)/g, ""), 4000);
+  const m = /^([^:]+): "(.*)"\.(?:\s|$)/.exec(s);
+  const quote = m && (m[2].length > 180 ? `${m[2].slice(0, 177).trimEnd()}…` : m[2]);
+  const what = m ? `${m[1].replace(/_/g, " ")} — "${quote}"` : s ? one(s, 220) : "reason UNKNOWN";
+  const get = (re: RegExp) => re.exec(s)?.[1];
+  const [score, th, rex, rvol, pct] = [/Score (-?[\d.]+)/, /threshold (-?[\d.]+)/, /r_ex (-?[\d.]+)%/, /RVOL ([\d.]+)/, /\(([\d.]+)% of equity/].map(get);
+  const facts = [
+    score && `score ${D(score).toFixed(2)}${th ? ` (needed ${D(th).toFixed(2)})` : ""}`,
+    rex && `${D(rex).isNegative() ? "trailed" : "beat"} the market by ${D(rex).abs().toFixed(2)}% since the news`,
+    rvol && `volume ${D(rvol).toFixed(1)}× normal`,
+    pct && `${D(pct).toFixed(1)}% of the portfolio`,
+  ].filter(Boolean);
+  return { t, what, facts: facts.length ? facts.join(" · ") : null };
+}
+
+const exitWhy = (code: string | null) => (code ? (EXIT_PLAIN[code] ?? code.replace(/_/g, " ")) : "reason UNKNOWN");
+
+/** Each sell, joined to the trade it closed (entry price and result). Closed trades with no sell in the period are listed too. */
+function sellViews(d: DailyReportData): SellView[] {
+  const used = new Set<ClosedTrade>();
+  const rows: SellView[] = d.trades
+    .filter((t) => t.side === "sell")
+    .map((t) => {
+      const c = d.closed.find((x) => !used.has(x) && x.symbol === t.symbol && Math.abs(Date.parse(x.closed_at) - Date.parse(t.at)) < 6 * 3_600_000);
+      if (c) used.add(c);
+      const stored = /\(position [^)]+\):\s*(.+)$/.exec(t.order_rationale ?? "")?.[1];
+      return { symbol: t.symbol, qty: t.qty, price: t.avg_price, at: t.at, entry: c?.entry_avg_price ?? null, pnl: c ? c.realized_pnl : undefined, why: exitWhy(t.exit_reason), detail: stored ? one(stored, 160) : null };
+    });
+  for (const c of d.closed)
+    if (!used.has(c)) rows.push({ symbol: c.symbol, qty: c.entry_qty, price: c.exit_avg_price, at: c.closed_at, entry: c.entry_avg_price, pnl: c.realized_pnl, why: exitWhy(c.exit_reason), detail: null });
+  return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+interface DailyView {
+  istDate: string;
+  covers: string;
+  money: string;
+  summary: string[];
+  buys: BuyView[];
+  sells: SellView[];
+  skippedTitle: string;
+  skipped: string[];
+  reasons: { reason: string; count: number }[];
+  multi: boolean;
+  cost: string;
+  notes: string[];
+}
+
+function costLine(c: CostSummary): string {
+  let total = D(c.aiUsd);
+  const paid: string[] = [];
+  const free: string[] = [];
+  const unknown: string[] = [];
+  const byCat = new Map(c.entries.map((e) => [e.category, e]));
+  const cats = [...COST_CATEGORIES, ...c.entries.map((e) => e.category).filter((k) => !COST_CATEGORIES.includes(k))];
+  for (const cat of cats) {
+    const e = byCat.get(cat);
+    const label = cat.replace(/_/g, " ");
+    if (!e || e.amount_usd === null) unknown.push(label);
+    else if (D(e.amount_usd).isZero()) free.push(`${label}${e.basis === "free_tier_confirmed" ? "" : " (est.)"}`);
+    else {
+      total = total.plus(e.amount_usd);
+      paid.push(`${label} $${D(e.amount_usd).toFixed(2)}`);
+    }
+  }
+  const parts = [`AI ${cents(c.aiUsd)} (${plural(c.aiCalls, "call")})`, ...paid];
+  if (free.length) parts.push(`free: ${free.join(", ")}`);
+  if (unknown.length) parts.push(`not known yet: ${unknown.join(", ")}`);
+  return `${unknown.length ? "at least " : ""}${cents(total.toString())} — ${parts.join(" · ")}`;
+}
+
+function dailyView(d: DailyReportData): DailyView {
   const pilotStarted = d.asOf >= pilotStartUtc();
-  const istDate = dateIn(d.asOf, IST);
+  const s = d.snapshot;
+  const a = d.activity;
+  const target = IMMUTABLE.completedTradeTarget;
+  const buys = d.trades.filter((t) => t.side === "buy").map(buyView);
+  const sells = sellViews(d);
+  const closedPnl = d.closed.filter((c) => c.realized_pnl !== null);
+  const realized = closedPnl.reduce((x, c) => x.plus(c.realized_pnl!), D(0)).toString();
+  const won = closedPnl.filter((c) => D(c.realized_pnl!).gt(0)).length;
+
+  const daily = s && s.last_equity !== null ? D(s.equity).minus(s.last_equity).toString() : null;
+  const cum = s ? D(s.equity).minus(INITIAL).toString() : null;
+  const moneyLine = s
+    ? `Portfolio ${dollars(s.equity)} · today ${daily === null ? "UNKNOWN" : `${signedDollars(daily)} (${signedPct(daily, s.last_equity!)})`} · since start ${signedDollars(cum!)} (${signedPct(cum!, INITIAL)})`
+    : "Portfolio value UNKNOWN: no broker snapshot recorded yet.";
+
+  const summary: string[] = [];
+  if (!pilotStarted) summary.push(`No trades: the pilot starts ${IMMUTABLE.pilotStartSession} at 09:30 ET / 20:00 IST.`);
+  else if (d.trades.length) {
+    const bits = [buys.length && `bought ${plural(buys.length, "stock")}`, sells.length && `sold ${sells.length}`].filter(Boolean).join(", ");
+    summary.push(`Since the last report: ${bits}.${d.closed.length ? ` Closed trades made ${signedDollars(realized)} (${won} won, ${closedPnl.length - won} lost${closedPnl.length < d.closed.length ? `, ${d.closed.length - closedPnl.length} UNKNOWN` : ""}).` : ""}`);
+  } else summary.push(`No trades since the last report.${a.bestScore !== null ? ` The best idea scored ${D(a.bestScore).toFixed(2)}; it needed ${a.bestThreshold === null ? "UNKNOWN" : D(a.bestThreshold).toFixed(2)}.` : ""}`);
+  summary.push(`Completed so far: ${d.completedTotal} of ${target}. Holding now: ${d.open.length ? d.open.map((o) => o.symbol).join(", ") : "nothing (all cash)"}.`);
+  const lastPolicy = d.policyChanges[d.policyChanges.length - 1];
+  summary.push(
+    `Rules: ${lastPolicy ? `changed to v${lastPolicy.version} (see below)` : `unchanged${d.policyVersion === null ? "" : ` (v${d.policyVersion})`}`}. ${d.incidents.length ? `${plural(d.incidents.length, "issue")} to look at (see below).` : "No issues."}`,
+  );
+
+  const { reasons, multi } = plainReasons(a.topRejects);
+  let skippedTitle: string;
+  const skipped: string[] = [];
+  if (!pilotStarted) {
+    skippedTitle = "Why no trades";
+    skipped.push(`The pilot has not started: trading runs ${IMMUTABLE.pilotStartSession} to ${IMMUTABLE.pilotEndSession}, flat by ${IMMUTABLE.pilotEndFlatEt} ET on the last day.`);
+  } else if (d.trades.length) {
+    skippedTitle = "Why other ideas were skipped";
+    skipped.push(`${count(Math.max(0, a.candidates - a.traded))} of ${count(a.candidates)} scored ideas were not bought.`);
+  } else {
+    skippedTitle = "Why no trades";
+    skipped.push(`${count(a.newsEvents)} news items read → ${count(a.assessments)} checked by the AI → ${count(a.candidates)} scored → ${count(a.traded)} good enough to buy.`);
+    if (a.candidates === 0) skipped.push(a.newsEvents === 0 ? "No new news arrived in the period." : "No news item passed the AI check, so nothing reached scoring.");
+  }
+
+  return {
+    istDate: dateIn(d.asOf, IST),
+    covers: `${d.periodStart ? `Covers ${short(d.periodStart, IST, "IST")} → ${short(d.asOf, IST, "IST")}` : `Covers everything up to ${short(d.asOf, IST, "IST")} (first report)`} · paper money only`,
+    money: moneyLine,
+    summary,
+    buys,
+    sells,
+    skippedTitle,
+    skipped,
+    reasons: pilotStarted ? reasons : [],
+    multi,
+    cost: costLine(d.costs),
+    notes: [
+      `"Today" is the change since the broker's previous close${s ? `; figures from the broker at ${short(new Date(s.taken_at), IST, "IST")}` : ""}.`,
+      "UNKNOWN means not recorded; nothing is estimated. Trades are never forced to reach the 20-trade target.",
+    ],
+  };
+}
+
+/** Pure renderer. Summary first, then only the sections that have something in them; lists are capped with "+N more". */
+export function renderDailyReport(d: DailyReportData): { subject: string; text: string; html: string } {
+  const v = dailyView(d);
   const L: string[] = [];
   const cap = <T,>(xs: T[], n: number, f: (x: T) => string[]) => {
     for (const x of xs.slice(0, n)) L.push(...f(x));
     if (xs.length > n) L.push(`  … +${xs.length - n} more (see dashboard)`);
   };
 
-  L.push(`ANCHORLINE PILOT — DAILY REPORT ${istDate} (IST)`);
-  L.push(`Generated ${fmtIst(d.asOf)} / ${fmtEt(d.asOf)}. Paper trading only (Alpaca paper account).`);
-  L.push(`Period: ${d.periodStart ? `since previous report at ${when(d.periodStart.toISOString())}` : "since records began (first report)"} → now. Policy in force: ${d.policyVersion === null ? "UNKNOWN" : `v${d.policyVersion}`}.`);
-  if (!pilotStarted) L.push(`STATUS: pilot not started yet — trading begins ${IMMUTABLE.pilotStartSession} and must be flat by ${IMMUTABLE.pilotEndSession} ${IMMUTABLE.pilotEndFlatEt} ET.`);
-  L.push("", "ACCOUNT", ...accountLines(d.snapshot, d.completedTotal));
+  L.push(`ANCHORLINE PILOT — DAILY REPORT ${v.istDate}`, v.covers);
+  L.push("", "IN SHORT", v.money, ...v.summary);
 
-  L.push("", `TRADES SINCE LAST REPORT (${d.trades.length})`);
-  if (!d.trades.length) {
-    L.push("No trades — why:", ...noTradesWhy(d, pilotStarted).map((s) => `  ${s}`));
-  } else {
-    cap(d.trades, 12, (t) => [
-      `${t.side.toUpperCase().padEnd(4)} ${t.symbol} ${qty(t.qty)} @ $${usd(t.avg_price)} (${fmtEt(new Date(t.at))}) — ${t.side === "sell" ? sellReason(t) : buyReason(t.rationale) || "reason UNKNOWN"}`,
-      ...(t.side === "buy" ? [`     news: ${t.news_url ?? "UNKNOWN"}`] : []),
+  if (v.buys.length) {
+    L.push("", `BOUGHT (${v.buys.length})`);
+    cap(v.buys, 8, (b) => [
+      `• ${b.t.symbol} — ${qty(b.t.qty)} shares at ${dollars(b.t.avg_price)} (${etShort(b.t.at)})`,
+      `  Why: ${b.what}`,
+      ...(b.facts ? [`  ${b.facts}`] : []),
+      `  Source: ${b.t.news_url ?? "UNKNOWN"}`,
     ]);
-    L.push(...notTradedLines(d));
+  }
+  if (v.sells.length) {
+    L.push("", `SOLD (${v.sells.length})`);
+    cap(v.sells, 8, (x) => [
+      `• ${x.symbol} — ${qty(x.qty)} shares at ${x.price === null ? "UNKNOWN" : dollars(x.price)} (${etShort(x.at)})${
+        x.pnl === undefined ? " — part of the holding" : `, bought at ${x.entry === null ? "UNKNOWN" : dollars(x.entry)} → ${x.pnl === null ? "result UNKNOWN" : signedDollars(x.pnl)}`
+      }`,
+      `  Why: ${x.why}.`,
+      ...(x.detail ? [`  Detail: ${x.detail}`] : []),
+    ]);
   }
 
-  L.push("", `COMPLETED TRADES SINCE LAST REPORT (${d.closed.length})`);
-  if (!d.closed.length) L.push("None.");
-  cap(d.closed, 10, (c) => [
-    `${c.symbol} ${qty(c.entry_qty)} sh: ${money(c.entry_avg_price)} → ${money(c.exit_avg_price)}, realized ${c.realized_pnl === null ? "UNKNOWN" : signed(c.realized_pnl)}, exit ${c.exit_reason ?? "UNKNOWN"}`,
-  ]);
+  L.push("", v.skippedTitle.toUpperCase(), ...v.skipped);
+  if (v.reasons.length) {
+    L.push(`Main reasons${v.multi ? " (one idea can fail several checks)" : ""}:`);
+    for (const r of v.reasons) L.push(`  • ${r.reason} (${count(r.count)})`);
+  }
 
-  L.push("", `OPEN POSITIONS (${d.open.length})`);
-  if (!d.open.length) L.push("None.");
-  cap(d.open, 10, (o) => [`${o.symbol} ${qty(o.qty)} sh @ ${money(o.entry_avg_price)} — sell by ${o.deadline_at ? fmtEt(new Date(o.deadline_at)) : "UNKNOWN"}`]);
+  L.push("", "HOLDING NOW");
+  if (!d.open.length) L.push("Nothing — all cash.");
+  cap(d.open, 10, (o) => [`• ${o.symbol} — ${qty(o.qty)} shares bought at ${money(o.entry_avg_price)} · must sell by ${o.deadline_at ? etShort(o.deadline_at) : "UNKNOWN"}`]);
 
-  L.push("", `POLICY CHANGES SINCE LAST REPORT (${d.policyChanges.length})`);
-  if (!d.policyChanges.length) L.push("None.");
-  cap(d.policyChanges, 5, (p) => [`v${p.version} effective ${when(p.effective_at)}: ${one(p.reason, 140)}`]);
-  if (d.emails.length) L.push(`Inbound email: ${d.emails.map((e) => `${e.count} ${e.status}`).join(", ")} (unauthenticated mail is quarantined, never actioned).`);
+  if (d.policyChanges.length || d.emails.length) {
+    L.push("", "RULE CHANGES AND EMAILS");
+    cap(d.policyChanges, 5, (p) => [`• v${p.version} from ${etShort(p.effective_at)}: ${one(p.reason, 140)}`]);
+    if (d.emails.length) L.push(`Emails received: ${d.emails.map((e) => `${e.count} ${e.status}`).join(", ")} (mail from unverified senders is never acted on).`);
+  }
+  if (d.incidents.length) {
+    L.push("", `ISSUES TO LOOK AT (${d.incidents.length})`);
+    cap(d.incidents, 5, (i) => [`• [${i.severity}] ${etShort(i.at)} ${i.kind.replace(/_/g, " ")}: ${one(i.message, 120)}`]);
+  }
 
-  L.push("", `NOTABLE INCIDENTS (${d.incidentTotal})`);
-  if (!d.incidents.length) L.push("None at medium severity or above.");
-  cap(d.incidents, 5, (i) => [`[${i.severity}] ${fmtEt(new Date(i.at))} ${i.kind}: ${one(i.message, 120)}`]);
+  L.push("", `COST — ${d.costs.label}`, v.cost);
+  L.push("", ...v.notes);
 
-  L.push("", `OPERATING COST — ${d.costs.label}`, ...costLines(d.costs));
-
-  L.push("", "NOTES");
-  L.push("¹ Daily P&L = equity − broker's prior-close equity (last_equity), as % of last_equity.");
-  L.push(`² Cumulative P&L = equity − $${usd(INITIAL)} initial capital, as % of $${usd(INITIAL)}.`);
-  L.push(d.snapshot ? `Account figures from the latest broker snapshot at ${when(d.snapshot.taken_at)}.` : "No broker snapshot yet.");
-  L.push("Unknown values are shown as UNKNOWN, never estimated.");
-
-  const text = L.join("\n");
-  return { subject: `Anchorline pilot — daily report ${istDate}`, text, html: renderDailyHtml(d) };
+  return { subject: `Anchorline pilot — daily report ${v.istDate}`, text: L.join("\n"), html: renderDailyHtml(d, v) };
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -379,8 +539,11 @@ export async function loadDailyReportData(asOf: Date): Promise<DailyReportData> 
     [fromIso, asOfIso],
   );
   const rejects = await q<{ reason: string; n: string }>(
-    `select coalesce(reject_reason, 'unspecified') as reason, count(*) as n from candidates
-      where scored_at > $1 and scored_at <= $2 and decision = 'reject' group by 1 order by 2 desc limit 3`,
+    `select case when reject_reason like 'score %' then 'score_below_threshold'
+                 when reject_reason like 'gates:%' or reject_reason like 'risk:%' then reject_reason
+                 when reject_reason like 'assessment:%' then 'assessment:' || split_part(reject_reason, ':', 2)
+                 else coalesce(split_part(reject_reason, ':', 1), 'unspecified') end as reason, count(*) as n
+       from candidates where scored_at > $1 and scored_at <= $2 and decision = 'reject' group by 1 order by 2 desc limit 40`,
     [fromIso, asOfIso],
   );
   const best = await q<{ score: string; threshold: string }>(
@@ -463,7 +626,7 @@ const pnlHtml = (v: string | null, pctOf?: string | number) => {
   const d = D(v);
   const col = d.isZero() ? C.ink : d.isNegative() ? C.red : C.green;
   const pct = pctOf === undefined ? "" : ` (${esc(signedPct(v, pctOf))})`;
-  return `<span style="color:${col};font-weight:600">${esc(`${d.isNegative() ? "−" : "+"}$${commas(usd(d.abs()))}`)}${pct}</span>`;
+  return `<span style="white-space:nowrap;color:${col};font-weight:600">${esc(`${d.isNegative() ? "−" : "+"}$${commas(usd(d.abs()))}`)}${pct}</span>`;
 };
 const badge = (label: string, fg: string, bg: string) =>
   `<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:${bg};color:${fg};font-size:11px;font-weight:700;letter-spacing:.3px">${esc(label)}</span>`;
@@ -506,8 +669,8 @@ function kpisHtml(s: Snapshot | null, completed: number, extra?: string): string
   const daily = s && s.last_equity !== null ? D(s.equity).minus(s.last_equity).toString() : null;
   const tiles = [
     kpiTile("Portfolio value", s ? $(s.equity) : unknownHtml(), s ? `Cash ${$(s.cash)} · invested ${$(s.long_market_value)}` : "No broker snapshot yet"),
-    kpiTile("Today", pnlHtml(daily, s?.last_equity ?? undefined), "vs previous close¹"),
-    kpiTile("Since start", pnlHtml(cum, INITIAL), `Started with ${esc(`$${commas(usd(INITIAL))}`)}²`),
+    kpiTile("Today", pnlHtml(daily, s?.last_equity ?? undefined), "vs previous close"),
+    kpiTile("Since start", pnlHtml(cum, INITIAL), `Started with ${esc(`$${commas(usd(INITIAL))}`)}`),
     kpiTile("Completed trades", `${completed} <span style="font-size:14px;color:${C.muted};font-weight:400">/ ${target}</span>`, `${extra ?? "Target for the pilot; trades are never forced"}${progressBar(completed, target)}`),
   ];
   return `<tr><td style="padding:12px 18px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${tiles[0]}${tiles[1]}</tr><tr>${tiles[2]}${tiles[3]}</tr></table></td></tr>`;
@@ -564,83 +727,94 @@ function pilotStatus(asOf: Date): string {
 }
 
 const NOTES = [
-  "¹ Today = equity − broker's prior-close equity (last_equity), as % of last_equity.",
-  `² Since start = equity − $${commas(usd(INITIAL))} initial capital, as % of that capital.`,
+  "Today = equity − broker's prior-close equity (last_equity), as % of last_equity.",
+  `Since start = equity − $${commas(usd(INITIAL))} initial capital, as % of that capital.`,
   "Unknown values are shown as UNKNOWN, never estimated. Built only from recorded data; no AI writes this report.",
 ];
 
-export function renderDailyHtml(d: DailyReportData): string {
-  const pilotStarted = d.asOf >= pilotStartUtc();
-  const istDate = dateIn(d.asOf, IST);
+export function renderDailyHtml(d: DailyReportData, v: DailyView = dailyView(d)): string {
   const rows: string[] = [kpisHtml(d.snapshot, d.completedTotal)];
+  const small = (s: string) => `<div style="font-size:12px;color:${C.muted};margin-top:3px">${s}</div>`;
 
-  const trades = d.trades.length
-    ? tableHtml(
-        ["Side", "Stock", "Qty", "Price", "Time", "Why"],
-        d.trades.slice(0, 12).map((t) => [
-          t.side === "buy" ? badge("BUY", C.blue, C.blueBg) : badge("SELL", C.amber, C.amberBg),
-          `<b>${esc(t.symbol)}</b>`,
-          esc(qty(t.qty)),
-          $(t.avg_price),
-          esc(fmtEt(new Date(t.at))),
-          t.side === "sell" ? esc(sellReason(t).replace(/^exit/, "Exit")) : `${esc(buyReason(t.rationale) || "reason UNKNOWN")}<br>${link(t.news_url, "Source news")}`,
-        ]),
-        [2, 3],
-      ) +
-      more(d.trades.length, 12) +
-      `<div style="font-size:13px;color:${C.ink};line-height:1.5;margin-top:8px">${notTradedLines(d).map(esc).join("<br>")}</div>`
-    : `<div style="background:${C.page};border-radius:8px;padding:10px 12px"><div style="font-size:13px;font-weight:600;margin-bottom:4px">No trades — why</div><ul style="margin:0;padding-left:18px;font-size:13px;color:${C.ink};line-height:1.5">${noTradesWhy(d, pilotStarted).map((s) => `<li>${esc(s)}</li>`).join("")}</ul></div>`;
-  rows.push(sectionHtml("Trades since the last report", d.trades.length, trades));
+  rows.push(sectionHtml("In short", null, `<ul style="margin:0;padding-left:18px;font-size:14px;color:${C.ink};line-height:1.6">${v.summary.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>`));
+
+  if (v.buys.length)
+    rows.push(
+      sectionHtml(
+        "Bought",
+        v.buys.length,
+        tableHtml(
+          ["Stock", "Shares", "Price", "Why"],
+          v.buys.slice(0, 8).map((b) => [
+            `<b>${esc(b.t.symbol)}</b>${small(esc(etShort(b.t.at)))}`,
+            esc(qty(b.t.qty)),
+            $(b.t.avg_price),
+            `${esc(b.what)}${b.facts ? small(esc(b.facts)) : ""}${small(link(b.t.news_url, "Source news"))}`,
+          ]),
+          [1, 2],
+        ) + more(v.buys.length, 8),
+      ),
+    );
+
+  if (v.sells.length)
+    rows.push(
+      sectionHtml(
+        "Sold",
+        v.sells.length,
+        tableHtml(
+          ["Stock", "Shares", "Bought → sold", "Result", "Why"],
+          v.sells.slice(0, 8).map((x) => [
+            `<b>${esc(x.symbol)}</b>${small(esc(etShort(x.at)))}`,
+            esc(qty(x.qty)),
+            x.pnl === undefined ? `${$(x.price)}${small("part of the holding")}` : `<span style="white-space:nowrap">${$(x.entry)} → ${$(x.price)}</span>`,
+            x.pnl === undefined ? `<span style="color:${C.muted}">—</span>` : pnlHtml(x.pnl),
+            `${esc(x.why)}${x.detail ? small(esc(x.detail)) : ""}`,
+          ]),
+          [1, 3],
+        ) + more(v.sells.length, 8),
+      ),
+    );
+
+  const reasons = v.reasons.length
+    ? `<div style="font-size:13px;margin-top:8px">Main reasons${esc(v.multi ? " (one idea can fail several checks)" : "")}:</div><ul style="margin:4px 0 0;padding-left:18px;font-size:13px;color:${C.ink};line-height:1.6">${v.reasons.map((r) => `<li>${esc(r.reason)} <span style="color:${C.muted}">(${esc(count(r.count))})</span></li>`).join("")}</ul>`
+    : "";
+  rows.push(sectionHtml(v.skippedTitle, null, `<div style="font-size:13px;color:${C.ink};line-height:1.6">${v.skipped.map(esc).join("<br>")}</div>${reasons}`));
 
   rows.push(
     sectionHtml(
-      "Completed trades since the last report",
-      d.closed.length,
-      d.closed.length
-        ? tableHtml(["Stock", "Qty", "Bought → sold", "Result", "Exit"], d.closed.slice(0, 10).map((c) => [`<b>${esc(c.symbol)}</b>`, esc(qty(c.entry_qty)), `${$(c.entry_avg_price)} → ${$(c.exit_avg_price)}`, pnlHtml(c.realized_pnl), esc(c.exit_reason ?? "UNKNOWN")]), [1, 3]) + more(d.closed.length, 10)
-        : emptyNote("None."),
-    ),
-  );
-
-  rows.push(
-    sectionHtml(
-      "Open positions",
+      "Holding now",
       d.open.length,
       d.open.length
-        ? tableHtml(["Stock", "Qty", "Bought at", "Sell by"], d.open.slice(0, 10).map((o) => [`<b>${esc(o.symbol)}</b>`, esc(qty(o.qty)), $(o.entry_avg_price), esc(o.deadline_at ? fmtEt(new Date(o.deadline_at)) : "UNKNOWN")]), [1, 2]) + more(d.open.length, 10)
-        : emptyNote("None."),
+        ? tableHtml(["Stock", "Shares", "Bought at", "Must sell by"], d.open.slice(0, 10).map((o) => [`<b>${esc(o.symbol)}</b>`, esc(qty(o.qty)), $(o.entry_avg_price), esc(o.deadline_at ? etShort(o.deadline_at) : "UNKNOWN")]), [1, 2]) + more(d.open.length, 10)
+        : emptyNote("Nothing — all cash."),
     ),
   );
 
-  const emails = d.emails.length ? `<p style="margin:8px 0 0;font-size:12px;color:${C.muted}">Inbound email: ${esc(d.emails.map((e) => `${e.count} ${e.status}`).join(", "))}. Unauthenticated mail is quarantined and never acted on.</p>` : "";
-  rows.push(
-    sectionHtml(
-      "Policy changes",
-      d.policyChanges.length,
-      (d.policyChanges.length ? tableHtml(["Version", "Effective", "Change"], d.policyChanges.slice(0, 5).map((p) => [badge(`v${p.version}`, C.accent, "#CFFAFE"), esc(when(p.effective_at)), esc(one(p.reason, 140))])) + more(d.policyChanges.length, 5) : emptyNote("None.")) + emails,
-    ),
-  );
+  if (d.policyChanges.length || d.emails.length) {
+    const emails = d.emails.length ? `<p style="margin:8px 0 0;font-size:12px;color:${C.muted}">Emails received: ${esc(d.emails.map((e) => `${e.count} ${e.status}`).join(", "))}. Mail from unverified senders is never acted on.</p>` : "";
+    rows.push(
+      sectionHtml(
+        "Rule changes and emails",
+        null,
+        (d.policyChanges.length ? tableHtml(["Version", "From", "Change"], d.policyChanges.slice(0, 5).map((p) => [badge(`v${p.version}`, C.accent, "#CFFAFE"), esc(etShort(p.effective_at)), esc(one(p.reason, 140))])) + more(d.policyChanges.length, 5) : "") + emails,
+      ),
+    );
+  }
 
-  rows.push(
-    sectionHtml(
-      "Notable incidents",
-      d.incidentTotal,
-      d.incidents.length ? tableHtml(["Level", "Time", "What happened"], d.incidents.slice(0, 5).map((i) => [sevBadge(i.severity), esc(fmtEt(new Date(i.at))), `<b>${esc(i.kind)}</b><br>${esc(one(i.message, 120))}`])) + more(d.incidents.length, 5) : emptyNote("None at medium severity or above."),
-    ),
-  );
+  if (d.incidents.length)
+    rows.push(sectionHtml("Issues to look at", d.incidents.length, tableHtml(["Level", "Time", "What happened"], d.incidents.slice(0, 5).map((i) => [sevBadge(i.severity), esc(etShort(i.at)), `<b>${esc(i.kind.replace(/_/g, " "))}</b><br>${esc(one(i.message, 120))}`]))));
 
-  rows.push(sectionHtml(`Running cost · ${d.costs.label}`, null, costTableHtml(d.costs)));
+  rows.push(sectionHtml(`Cost · ${d.costs.label}`, null, `<p style="margin:0;font-size:13px;color:${C.ink}">${esc(v.cost)}</p>`));
 
-  const period = d.periodStart ? `since the previous report at ${when(d.periodStart.toISOString())}` : "since records began (first report)";
   return shellHtml({
-    title: `Anchorline pilot — daily report ${istDate}`,
+    title: `Anchorline pilot — daily report ${v.istDate}`,
     heading: "Daily report",
-    dateLine: `${istDate} (IST) · generated ${fmtIst(d.asOf)} / ${fmtEt(d.asOf)}`,
-    meta: esc(`Period: ${period} → now · Policy in force: ${d.policyVersion === null ? "UNKNOWN" : `v${d.policyVersion}`}`) + (d.snapshot ? `<br>${esc(`Account figures from the broker snapshot at ${when(d.snapshot.taken_at)}`)}` : ""),
+    dateLine: v.istDate,
+    meta: esc(v.covers),
     status: pilotStatus(d.asOf),
-    preheader: d.snapshot ? `Portfolio $${commas(usd(d.snapshot.equity))} · ${d.trades.length} trade(s) since the last report · ${d.completedTotal}/${IMMUTABLE.completedTradeTarget} completed` : "Daily pilot report",
+    preheader: `${v.money} · ${v.summary[0]}`,
     rows: rows.join("\n"),
-    notes: NOTES,
+    notes: v.notes,
   });
 }
 
