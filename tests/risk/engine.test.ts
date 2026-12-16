@@ -160,6 +160,15 @@ describe("quote", () => {
     const d = evaluate(entry(), ctx({ quote: { ...c.quote!, bid: "49.70" } })); // ~60 bps
     expect(check(d, "quote_sane").passed).toBe(false);
   });
+  it("waives the 40 bps cap for a stock trading >= $100M a day, but keeps the ask-vs-last bound (D12)", () => {
+    const c = ctx();
+    const wide = { ...c.quote!, bid: "49.70" }; // ~60 bps
+    expect(check(evaluate(entry(), ctx({ quote: wide, adv20Usd: 3.4e9 })), "quote_sane").passed).toBe(true);
+    expect(check(evaluate(entry(), ctx({ quote: wide, adv20Usd: 9.9e7 })), "quote_sane").passed).toBe(false);
+    expect(check(evaluate(entry(), ctx({ quote: wide, adv20Usd: null })), "quote_sane").passed).toBe(false);
+    const farAsk = { ...c.quote!, bid: "49.70", ask: "51.50" }; // ask 3% above last
+    expect(check(evaluate(entry(), ctx({ quote: farAsk, adv20Usd: 3.4e9 })), "quote_sane").passed).toBe(false);
+  });
   it("fails closed with a missing quote", () => {
     const d = evaluate(entry(), ctx({ quote: null }));
     expect(d.approved).toBe(false);

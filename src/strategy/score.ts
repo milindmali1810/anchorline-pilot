@@ -23,6 +23,7 @@ import {
   R_EX_MAX_PCT,
   R_EX_MIN_PCT,
 } from "./params";
+import { IEX_SPREAD_WAIVER_ADV_USD, iexSpreadWaived } from "@/risk/limits";
 
 export interface Gate {
   name: string;
@@ -143,8 +144,10 @@ export function scoreCandidate(inp: CandidateInputs): CandidateScore {
   gate("liquidity_adv", fin(m.adv20Usd) && m.adv20Usd >= pol.min_adv_usd, `adv20=${m.adv20Usd} >= ${pol.min_adv_usd}`);
   gate(
     "liquidity_spread",
-    fin(m.spreadBps) && m.spreadBps >= 0 && m.spreadBps <= MAX_SPREAD_BPS_SCORE,
-    `spread=${m.spreadBps}bps <= ${MAX_SPREAD_BPS_SCORE}`,
+    fin(m.spreadBps) && m.spreadBps >= 0 && (m.spreadBps <= MAX_SPREAD_BPS_SCORE || iexSpreadWaived(m.adv20Usd)),
+    m.spreadBps !== null && m.spreadBps > MAX_SPREAD_BPS_SCORE && iexSpreadWaived(m.adv20Usd)
+      ? `spread=${m.spreadBps}bps > ${MAX_SPREAD_BPS_SCORE} waived: IEX-only quote, adv20=${m.adv20Usd} >= ${IEX_SPREAD_WAIVER_ADV_USD}`
+      : `spread=${m.spreadBps}bps <= ${MAX_SPREAD_BPS_SCORE}`,
   );
 
   // --- factors (each in [0,1]; missing data scores 0) ---

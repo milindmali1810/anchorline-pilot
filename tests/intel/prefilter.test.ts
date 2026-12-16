@@ -71,6 +71,10 @@ describe("prefilter: materiality, symbols, duplicates", () => {
     expect(reasons("Widget Co Announces Pricing of $50 Million Public Offering")).toEqual(["excluded_event_type"]);
     expect(reasons("Widget Co to Host Investor Day Webcast")).toEqual(["scheduling_notice"]);
     expect(reasons("Widget Co Celebrates Its Founders")).toEqual(["no_event_keywords"]);
+    expect(reasons("Widget Co Announces 2027 Financial Calendar")).toEqual(["routine_notice"]);
+    expect(reasons("Widget Co Reports Share Buyback Progress")).toEqual(["routine_notice"]);
+    expect(reasons("Widget Co Extraordinary General Meeting Results")).toEqual(["routine_notice"]);
+    expect(reasons("Widget Co Wins $40 Million Contract")).toEqual([]);
     expect(reasons("Widget Co Reports Record Third Quarter Results")).toEqual([]);
   });
 

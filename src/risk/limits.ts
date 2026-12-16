@@ -12,6 +12,16 @@ export const ENTRY_QUOTE_MAX_AGE_SEC = 60;
 export const QUOTE_FUTURE_SKEW_SEC = 5;
 /** Max IEX spread for an entry, basis points of mid. */
 export const MAX_SPREAD_BPS = 40;
+/**
+ * IEX shows only its own order book, so its quoted spread overstates the real (national) spread, badly so on
+ * thin IEX books: ORCL ($3.4bn a day) quoted 146 bps on IEX on 15 Dec 2026. For a stock whose 20-day average
+ * dollar volume (consolidated SIP bars) is at least this much, an IEX spread above the limit is treated as a
+ * feed artefact rather than illiquidity. The ask-vs-last check still bounds the price paid (D12, 16 Dec 2026).
+ */
+export const IEX_SPREAD_WAIVER_ADV_USD = 100_000_000;
+export function iexSpreadWaived(adv20Usd: number | null | undefined): boolean {
+  return typeof adv20Usd === "number" && Number.isFinite(adv20Usd) && adv20Usd >= IEX_SPREAD_WAIVER_ADV_USD;
+}
 /** Ask must be within this % of the last trade. */
 export const ASK_VS_LAST_MAX_PCT = 2;
 /** Minimum runway from entry to the effective deadline, minutes. */

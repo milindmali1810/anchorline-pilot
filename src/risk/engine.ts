@@ -22,6 +22,8 @@ import {
   HOLD_DEADLINE_BEFORE_CLOSE_MIN,
   MAX_SPREAD_BPS,
   MIN_RUNWAY_MIN,
+  IEX_SPREAD_WAIVER_ADV_USD,
+  iexSpreadWaived,
   MissingInput,
   PRICE_BUFFER_PCT,
   QUOTE_FUTURE_SKEW_SEC,
@@ -52,6 +54,8 @@ export interface RiskContext {
   startOfSessionEquity: string;
   haltedSymbols: string[];
   hasVerifiedEvidence: boolean;
+  /** 20-day average dollar volume from consolidated daily bars; enables the IEX spread waiver (limits.ts). */
+  adv20Usd?: number | null;
   /** Holding deadline of the position this entry would open (from holdingDeadline()). If absent the
    *  strictest possible deadline (entry session close − 20 min) is used. */
   positionDeadlineUtc?: string;
@@ -314,9 +318,13 @@ function entryChecks(p: OrderProposal, ctx: RiskContext): RiskCheck[] {
       const mid = bid.add(ask).div(2);
       const spreadBps = ask.sub(bid).div(mid).mul(10_000);
       const askVsLastPct = ask.sub(last).abs().div(last).mul(100);
+      const waived = spreadBps.gt(MAX_SPREAD_BPS) && iexSpreadWaived(ctx.adv20Usd);
       return {
-        passed: spreadBps.lte(MAX_SPREAD_BPS) && askVsLastPct.lte(ASK_VS_LAST_MAX_PCT),
-        detail: `bid=${bid} ask=${ask} last=${last} spread=${fmt(spreadBps, 1)}bps max ${MAX_SPREAD_BPS}; |ask-last|=${fmt(askVsLastPct, 2)}% max ${ASK_VS_LAST_MAX_PCT}%`,
+        passed: (spreadBps.lte(MAX_SPREAD_BPS) || waived) && askVsLastPct.lte(ASK_VS_LAST_MAX_PCT),
+        detail:
+          `bid=${bid} ask=${ask} last=${last} spread=${fmt(spreadBps, 1)}bps max ${MAX_SPREAD_BPS}` +
+          (waived ? ` (waived: IEX-only quote, adv20 ${ctx.adv20Usd} >= ${IEX_SPREAD_WAIVER_ADV_USD})` : "") +
+          `; |ask-last|=${fmt(askVsLastPct, 2)}% max ${ASK_VS_LAST_MAX_PCT}%`,
       };
     }),
   );

@@ -14,6 +14,7 @@ import {
   order,
   policy,
   position,
+  FakeTickBroker,
 } from "./fakes";
 
 const at = (iso: string) => new Date(iso);
@@ -215,6 +216,29 @@ describe("tick: entry pipeline and candidate rows", () => {
     expect(w.calls.filter((c) => c.startsWith("assessEvent:"))).toHaveLength(1);
     expect(w.calls).toContain("raiseIncident:medium:ai_rate_limited");
     expect(s.phases.entries).toMatchObject({ status: "error" });
+  });
+
+  it("assesses analyst-rating headlines last, and not at all once half the day's AI calls are used (D12)", async () => {
+    const analyst = { ...EVENT, id: "ev-analyst", dedupeKey: "a", headline: "Big Bank Upgrades Acme Corp to Buy", publishedAt: "2026-12-14T15:25:00.000Z" };
+    const w = new World();
+    w.events = [analyst, EVENT];
+    await runTick(jobCtx(), w.deps());
+    expect(w.calls.filter((c) => c.startsWith("assessEvent:"))).toEqual(["assessEvent:ev-1", "assessEvent:ev-analyst"]);
+    const late = new World();
+    late.events = [analyst];
+    late.aiCallsToday = 140;
+    await runTick(jobCtx(), late.deps());
+    expect(late.calls.filter((c) => c.startsWith("assessEvent:"))).toEqual([]);
+  });
+
+  it("an event naming no stock Alpaca can trade never reaches the model (D12)", async () => {
+    const w = new World();
+    w.events = [{ ...EVENT, id: "ev-otc", symbols: ["ZZOTC"] }];
+    const broker = w.broker as FakeTickBroker;
+    broker.asset = { ...broker.asset, symbol: "ZZOTC", exchange: "OTC" };
+    await runTick(jobCtx(), w.deps());
+    expect(broker.calls).toContain("getAsset");
+    expect(w.calls.filter((c) => c.startsWith("assessEvent:"))).toEqual([]);
   });
 
   it("an approved candidate is written as 'trade' BEFORE openPosition submits the sized limit order", async () => {

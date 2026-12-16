@@ -68,7 +68,7 @@ describe("scoreCandidate", () => {
     ["confirmation_r_ex", cand({}, { rExPct: 12 })],
     ["freshness", cand({ eventFirstSeenUtc: new Date(NOW.getTime() - 90 * 60_000).toISOString() })],
     ["liquidity_adv", cand({}, { adv20Usd: 1e7 })],
-    ["liquidity_spread", cand({}, { spreadBps: 55 })],
+    ["liquidity_spread", cand({}, { spreadBps: 55, adv20Usd: 5e7 })],
     ["liquidity_price", cand({}, { price: 3 })],
     ["primary_subject", cand({ isPrimarySubject: false })],
     ["no_contradicting_bearish", cand({ contradictingBearishWithin24h: true })],
@@ -76,6 +76,16 @@ describe("scoreCandidate", () => {
     const r = scoreCandidate(input);
     expect(gate(r, name).passed).toBe(false);
     expect(r.eligible).toBe(false);
+  });
+  it("waives a wide IEX spread for a stock trading >= $100M a day, and only then (D12)", () => {
+    // ORCL on 15 Dec 2026: $3.4bn a day, 146 bps on the IEX-only quote.
+    const liquid = scoreCandidate(cand({}, { spreadBps: 146, adv20Usd: 3.4e9 }));
+    expect(gate(liquid, "liquidity_spread").passed).toBe(true);
+    expect(gate(liquid, "liquidity_spread").detail).toMatch(/waived/);
+    expect(liquid.factors.liquidity).toBeCloseTo(0.5, 9); // spread half still scores 0: no free points
+    expect(gate(scoreCandidate(cand({}, { spreadBps: 146, adv20Usd: 9.9e7 })), "liquidity_spread").passed).toBe(false);
+    expect(gate(scoreCandidate(cand({}, { spreadBps: -5, adv20Usd: 3.4e9 })), "liquidity_spread").passed).toBe(false);
+    expect(gate(scoreCandidate(cand({}, { spreadBps: null, adv20Usd: 3.4e9 })), "liquidity_spread").passed).toBe(false);
   });
   it("fails closed when market data is missing", () => {
     const r = scoreCandidate(cand({}, { rExPct: null, spreadBps: null }));

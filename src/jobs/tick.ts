@@ -11,11 +11,11 @@ import type { AlpacaClient, Bar, BrokerOrder, CalendarDay, MarketClock } from "@
 import type { ExitResult, OpenPositionInput, ReconcileSummary, SubmitResult } from "@/execution/engine";
 import type { PositionRow } from "@/execution/ledger";
 import { effectiveDeadline, evaluate, holdingDeadline, monitor, pilotFlatUtc, type MonitorAction, type RiskContext } from "@/risk/engine";
-import { FINAL_SESSION_ENTRY_CUTOFF_ET, conservative } from "@/risk/limits";
+import { ALLOWED_EXCHANGES, FINAL_SESSION_ENTRY_CUTOFF_ET, conservative } from "@/risk/limits";
 import { effectiveThreshold, exitSignal, plannerStatus, scoreCandidate, sizePosition, type CandidateInputs, type ExitSignal } from "@/strategy";
 import { SWING_MIN_SCORE } from "@/strategy/params";
 import type { AssessResult } from "@/intel/assess";
-import type { Selection, StoredEvent } from "@/intel/prefilter";
+import { isAnalystHeadline, type Selection, type StoredEvent } from "@/intel/prefilter";
 import type { BudgetCheck } from "@/intel/usage";
 import type { TradeHalt } from "@/news/halts";
 import type { IngestResult } from "@/news/ingest";
@@ -701,6 +701,35 @@ interface MarketData {
   snapshot: Record<string, unknown>;
 }
 
+const MAX_ASSET_LOOKUPS_PER_TICK = 12;
+const ASSET_CACHE_MS = 6 * 3_600_000;
+const assetCache = new Map<string, { ok: boolean; at: number }>();
+
+/** True if any candidate is an active, tradable asset on an allowed US exchange. Fails open on broker errors other
+ *  than 404/422 (an outage must not silence the news path); the risk engine re-checks tradability before any order. */
+async function anyTradable(client: TickBroker, symbols: string[]): Promise<{ ok: boolean; lookups: number }> {
+  let lookups = 0;
+  for (const s of symbols) {
+    const hit = assetCache.get(s);
+    if (hit && Date.now() - hit.at < ASSET_CACHE_MS) {
+      if (hit.ok) return { ok: true, lookups };
+      continue;
+    }
+    lookups++;
+    try {
+      const a = await client.getAsset(s);
+      const ok = a.tradable && a.status === "active" && (ALLOWED_EXCHANGES as readonly string[]).includes(a.exchange.toUpperCase());
+      assetCache.set(s, { ok, at: Date.now() });
+      if (ok) return { ok: true, lookups };
+    } catch (e) {
+      const status = (e as { status?: unknown }).status;
+      if (status === 404 || status === 422) assetCache.set(s, { ok: false, at: Date.now() });
+      else return { ok: true, lookups };
+    }
+  }
+  return { ok: false, lookups };
+}
+
 async function gatherMarket(client: TickBroker, symbol: string, firstSeen: Date, session: M.SessionInfo, calendar: CalendarDay[], now: Date): Promise<MarketData> {
   const quote = await client.getLatestQuote(symbol);
   const prior = M.priorSessions(session.date, calendar, 5);
@@ -782,10 +811,26 @@ async function entriesPhase(r: Run): Promise<PhaseResult> {
   // more credible source first, then newest (most edge left).
   const cred = new Map<string, number>();
   for (const s of new Set(sel.eligible.map((e) => e.event.sourceId))) cred.set(s, (await deps.sourceCredibility(s)) ?? 0);
-  const ranked = [...sel.eligible].sort(
-    (a, b) => (cred.get(b.event.sourceId) ?? 0) - (cred.get(a.event.sourceId) ?? 0) || Date.parse(b.event.publishedAt) - Date.parse(a.event.publishedAt),
-  );
-  const picked = ranked.slice(0, opts.maxAssessPerTick);
+  // Analyst-rating headlines go last, and only while under half the day's AI calls are used: on 14-15 Dec 2026
+  // they took 151 of 560 calls and none reached the entry threshold (best 0.57), starving the afternoon (D12).
+  const analystOk = budget.callsToday < budget.callCap / 2;
+  const ranked = [...sel.eligible]
+    .filter((e) => analystOk || !isAnalystHeadline(e.event))
+    .sort(
+      (a, b) =>
+        Number(isAnalystHeadline(a.event)) - Number(isAnalystHeadline(b.event)) ||
+        (cred.get(b.event.sourceId) ?? 0) - (cred.get(a.event.sourceId) ?? 0) ||
+        Date.parse(b.event.publishedAt) - Date.parse(a.event.publishedAt),
+    );
+  // An event whose tickers Alpaca cannot trade on a US exchange never reaches the model (D12).
+  const picked: typeof ranked = [];
+  let lookups = 0;
+  for (const e of ranked) {
+    if (picked.length >= opts.maxAssessPerTick || lookups >= MAX_ASSET_LOOKUPS_PER_TICK) break;
+    const t = await anyTradable(client, e.candidates);
+    lookups += t.lookups;
+    if (t.ok) picked.push(e);
+  }
   const days = M.tradingDays(st.calendar);
   const outcomes: Record<string, unknown>[] = [];
 
@@ -933,6 +978,7 @@ async function entriesPhase(r: Run): Promise<PhaseResult> {
         startOfSessionEquity: account.lastEquity,
         haltedSymbols: st.haltedSymbols,
         hasVerifiedEvidence: res.evidenceVerified,
+        adv20Usd: mkt.inputs.adv20Usd,
         positionDeadlineUtc: deadlineIso,
       };
       const decision = evaluate(proposal, riskCtx);

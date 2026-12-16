@@ -255,6 +255,7 @@ export class World {
   events: StoredEvent[] = [];
   assess: (ev: StoredEvent) => AssessResult = () => assessResult();
   budgetOk = true;
+  aiCallsToday = 0;
   costsDays = new Set<string>();
   unlearned: string[] = [];
   /** Every side effect and notable call, in order. */
@@ -355,7 +356,7 @@ function worldDeps(w: World, over: Partial<TickDeps>): TickDeps {
       log(`raiseIncident:${severity}:${kind}`);
     },
     async checkAiBudget() {
-      return { ok: w.budgetOk, spentUsd: w.budgetOk ? "0.10" : "3.00", budgetUsd: "3.00", callsToday: 0, callCap: 280, reason: w.budgetOk ? null : "ai_budget_exhausted" };
+      return { ok: w.budgetOk, spentUsd: w.budgetOk ? "0.10" : "3.00", budgetUsd: "3.00", callsToday: w.aiCallsToday, callCap: 280, reason: w.budgetOk ? null : "ai_budget_exhausted" };
     },
     async selectEvents() {
       log("selectEvents");

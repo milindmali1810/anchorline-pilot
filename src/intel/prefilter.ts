@@ -34,6 +34,7 @@ export type SkipReason =
   | "no_event_keywords"
   | "excluded_event_type"
   | "scheduling_notice"
+  | "routine_notice"
   | "risk_gate_source";
 
 export interface PrefilterParams {
@@ -72,6 +73,14 @@ const EVENT_KEYWORDS =
 const EXCLUDED_EVENT =
   /\b(class action|investor alert|shareholder alert|shareholders? (are )?(encouraged|reminded)|securities fraud|lawsuit (has been )?filed|law firm|investors? who (lost|purchased|bought)|deadline alert|reverse (stock )?split|public offering|private placement|registered direct|at-the-market|atm (offering|program)|proposed offering|pricing of|prices? \$?[\d.,]+ ?(million|billion)? (offering|of notes)|shelf registration|convertible (senior )?notes offering)\b/i;
 const SCHEDULING = /\b(to (host|present|participate|announce|report|release|hold)|will (host|present|participate|announce|report|release|hold)|conference call|webcast|fireside chat)\b/i;
+/** Housekeeping notices: on 14-15 Dec 2026 these used 26 AI calls, 20 came back not relevant, none scored above 0.46 (D12). */
+const ROUTINE =
+  /\b(financial calendar|(interim )?share buyback (progress|report)|treasury share transactions|share transactions|general meeting|meeting dates|(financial )?reporting date|blackout period|scholarship|foundation|sustainability rating|ecovadis|programming schedule|corporate responsibility plan|head of investor relations)\b/i;
+/** Analyst rating or price-target headlines (STRATEGY analyst_action, lowest materiality of the tradable types). */
+const ANALYST = /\b(upgrades?|downgrades?|initiates? coverage|price target|maintains|reiterates?)\b/i;
+export function isAnalystHeadline(ev: Pick<StoredEvent, "headline">): boolean {
+  return ANALYST.test(ev.headline);
+}
 const REPORTS_RESULTS = /\b(reports?|reported|posts?|delivers?|announces? (record|results|fourth|third|second|first))\b/i;
 
 function previousWeekday(dateEt: string): string {
@@ -126,6 +135,7 @@ export function prefilter(ev: StoredEvent, ctx: PrefilterContext): PrefilterResu
     const text = `${ev.headline} ${ev.summary ?? ""}`;
     if (EXCLUDED_EVENT.test(text)) reasons.push("excluded_event_type");
     else if (SCHEDULING.test(ev.headline) && !REPORTS_RESULTS.test(ev.headline)) reasons.push("scheduling_notice");
+    else if (ROUTINE.test(ev.headline)) reasons.push("routine_notice");
     else if (!EVENT_KEYWORDS.test(text)) reasons.push("no_event_keywords");
   }
 
