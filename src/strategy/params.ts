@@ -26,7 +26,7 @@ export const MAGNITUDE_MULT = { high: 1.0, med: 0.7, low: 0.4 } as const;
 
 export const MIN_P_BULLISH = 0.6;
 export const R_EX_MIN_PCT = 0.3; // confirmation must exist
-export const R_EX_MAX_PCT = 10; // anti-chase
+export const R_EX_MAX_PCT = 15; // anti-chase (D13: was 10; see DECISIONS.md D13)
 export const R_EX_FULL_PCT = 1.5; // r_ex at which K's price half saturates
 export const RVOL_FULL = 3; // RVOL at which K's volume half saturates
 export const ADV_REF_USD = 20_000_000; // L's log10 reference

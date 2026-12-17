@@ -11,7 +11,7 @@ import type { AlpacaClient, Bar, BrokerOrder, CalendarDay, MarketClock } from "@
 import type { ExitResult, OpenPositionInput, ReconcileSummary, SubmitResult } from "@/execution/engine";
 import type { PositionRow } from "@/execution/ledger";
 import { effectiveDeadline, evaluate, holdingDeadline, monitor, pilotFlatUtc, type MonitorAction, type RiskContext } from "@/risk/engine";
-import { ALLOWED_EXCHANGES, FINAL_SESSION_ENTRY_CUTOFF_ET, conservative } from "@/risk/limits";
+import { ALLOWED_EXCHANGES, FINAL_SESSION_ENTRY_CUTOFF_ET, MAX_SPREAD_BPS, conservative, iexSpreadWaived } from "@/risk/limits";
 import { effectiveThreshold, exitSignal, plannerStatus, scoreCandidate, sizePosition, type CandidateInputs, type ExitSignal } from "@/strategy";
 import { SWING_MIN_SCORE } from "@/strategy/params";
 import type { AssessResult } from "@/intel/assess";
@@ -758,11 +758,28 @@ async function gatherMarket(client: TickBroker, symbol: string, firstSeen: Date,
     spreadBps: M.spreadBps(quote.bid, quote.ask),
     price: Number.isFinite(symNow) ? symNow : null,
   };
+  // D13: the free IEX quote shows one exchange, so for a liquid stock its ask can sit several % above the real market
+  // (KMX 17 Dec: ask 56.34 vs last trade 54.38). Pricing the limit from that ask fails quote_sane / overpays. For a
+  // stock whose wide IEX spread is waived (adv20 >= $100M), price from the last trade when it lies inside the quote.
+  // Worst case the real ask is higher and the capped limit order simply does not fill.
+  const last = Number(quote.last);
+  const useLast =
+    inputs.spreadBps !== null && inputs.spreadBps > MAX_SPREAD_BPS && iexSpreadWaived(inputs.adv20Usd) && last > Number(quote.bid) && last < Number(quote.ask);
+  const priced: MarketData["quote"] = useLast ? { ...quote, ask: quote.last } : quote;
   return {
-    quote,
+    quote: priced,
     inputs,
     refPrice: symRef,
-    snapshot: { quote, refPrice: symRef, spyRef, spyNow, overnight, ...inputs, feeds: { quote: "iex", intraday: "iex", daily: "sip>=15min old" } },
+    snapshot: {
+      quote: priced,
+      ...(useLast ? { iexQuote: quote, pricedFrom: "last trade (IEX-only quote, liquid stock)" } : {}),
+      refPrice: symRef,
+      spyRef,
+      spyNow,
+      overnight,
+      ...inputs,
+      feeds: { quote: "iex", intraday: "iex", daily: "sip>=15min old" },
+    },
   };
 }
 

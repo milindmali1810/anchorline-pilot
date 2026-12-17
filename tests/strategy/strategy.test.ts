@@ -65,7 +65,7 @@ describe("scoreCandidate", () => {
     ["no_injection_signal", cand({ assessment: { ...cand().assessment, instructions_detected_in_text: true } })],
     ["event_type_allowed", cand({ assessment: { ...cand().assessment, category: "acquisition_target" } })],
     ["confirmation_r_ex", cand({}, { rExPct: 0.2 })],
-    ["confirmation_r_ex", cand({}, { rExPct: 12 })],
+    ["confirmation_r_ex", cand({}, { rExPct: 16 })],
     ["freshness", cand({ eventFirstSeenUtc: new Date(NOW.getTime() - 90 * 60_000).toISOString() })],
     ["liquidity_adv", cand({}, { adv20Usd: 1e7 })],
     ["liquidity_spread", cand({}, { spreadBps: 55, adv20Usd: 5e7 })],

@@ -49,7 +49,7 @@ event type within 120 min are clustered into one event. A repost does not refres
 | K market confirmation | 0.5*clip(r_ex/1.5%,0,1) + 0.5*clip((RVOL-1)/(3-1),0,1); r_ex = symbol return since event-reference price minus SPY return over the same interval; RVOL = IEX volume in the last 15 min / mean IEX 15-min volume, same clock time, prior 5 sessions | 0.20 |
 | L liquidity | 0.5*clip(log10(ADV/$20M),0,1) + 0.5*clip(1-spread_bps/40,0,1) | 0.10 |
 **Hard gates (all must pass before scoring):** bullish direction, `p_bullish>=0.60`, magnitude >= med, `is_primary_subject`,
-`novelty==new`, evidence quote found **verbatim** in the source text, r_ex >= +0.3% (confirmation exists), r_ex <= +10% (anti-chase,
+`novelty==new`, evidence quote found **verbatim** in the source text, r_ex >= +0.3% (confirmation exists), r_ex <= +15% (anti-chase; 10% until D13,
 `param`), no contradicting bearish event on the symbol within 24 h.
 **Entry threshold:** `theta_base=0.65`. The trade-completion planner may lower it, never below `theta_floor=0.58` (section 6).
 **Credibility learning:** `source_key` = feed:publisher-class (for example `edgar:8-K:2.02`, `benzinga:press_release`,

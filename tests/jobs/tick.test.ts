@@ -285,6 +285,32 @@ describe("tick: entry pipeline and candidate rows", () => {
     expect(w.calls.some((c) => c.startsWith("openPosition"))).toBe(false);
   });
 
+  it("a liquid stock with a wide IEX-only quote is priced from the last trade, not the inflated ask (D13)", async () => {
+    const w = new World();
+    w.events = [EVENT];
+    // adv20 = $100M (fixture daily bars), IEX ask 3.9% above the last trade: before D13 this failed risk:quote_sane.
+    w.fakeBroker.quote = { ...w.fakeBroker.quote, bid: "99.00", ask: "106.00", last: "102.00" };
+    await runTick(jobCtx(), w.deps());
+    expect(w.candidates[0]).toMatchObject({ decision: "trade", rejectReason: null });
+    const m = w.candidates[0].market as { quote: { ask: string }; iexQuote: { ask: string }; pricedFrom: string };
+    expect(m.quote.ask).toBe("102.00");
+    expect(m.iexQuote.ask).toBe("106.00");
+    expect(m.pricedFrom).toMatch(/last trade/);
+    // limit = last 102.00 x 1.003 rounded down = 102.30, never the IEX ask
+    expect(w.calls.find((c) => c.startsWith("openPosition"))).toMatch(/^openPosition:ACME:\d+@102\.30$/);
+  });
+
+  it("a thinly traded stock with a wide quote is still refused (no last-trade pricing below $100M a day)", async () => {
+    const w = new World();
+    w.events = [EVENT];
+    w.fakeBroker.daily = { ...w.fakeBroker.daily, ACME: w.fakeBroker.daily.ACME.map((b) => ({ ...b, v: "100000" })) };
+    w.fakeBroker.quote = { ...w.fakeBroker.quote, bid: "99.00", ask: "106.00", last: "102.00" };
+    await runTick(jobCtx(), w.deps());
+    expect(w.candidates[0].decision).toBe("reject");
+    expect((w.candidates[0].market as { quote: { ask: string } }).quote.ask).toBe("106.00");
+    expect(w.calls.some((c) => c.startsWith("openPosition"))).toBe(false);
+  });
+
   it("a risk rejection (asset not tradable) is persisted with the failed check and never submitted", async () => {
     const w = new World();
     w.events = [EVENT];
