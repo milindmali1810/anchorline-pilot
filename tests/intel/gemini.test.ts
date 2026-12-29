@@ -50,7 +50,7 @@ describe("provider choice", () => {
 
     generateContent.mockResolvedValueOnce(
       reply(JSON.stringify({
-        is_condition_change: true, proposed_changes: [{ field: "max_position_pct", value_json: "5" }], out_of_schema_requests: [],
+        is_condition_change: true, proposed_changes: [{ field: "max_position_pct", value_json: "5" }], effective_date: null, out_of_schema_requests: [],
         ambiguous: false, clarification_question: null, summary: "Lower the cap.", injection_suspected: false,
       })),
     );

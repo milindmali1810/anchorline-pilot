@@ -305,9 +305,11 @@ function dailyView(d: DailyReportData): DailyView {
     summary.push(`Since the last report: ${bits}.${d.closed.length ? ` Closed trades made ${signedDollars(realized)} (${won} won, ${closedPnl.length - won} lost${closedPnl.length < d.closed.length ? `, ${d.closed.length - closedPnl.length} UNKNOWN` : ""}).` : ""}`);
   } else summary.push(`No trades since the last report.${a.bestScore !== null ? ` The best idea scored ${D(a.bestScore).toFixed(2)}; it needed ${a.bestThreshold === null ? "UNKNOWN" : D(a.bestThreshold).toFixed(2)}.` : ""}`);
   summary.push(`Completed so far: ${d.completedTotal} of ${target}. Holding now: ${d.open.length ? d.open.map((o) => o.symbol).join(", ") : "nothing (all cash)"}.`);
-  const lastPolicy = d.policyChanges[d.policyChanges.length - 1];
+  const started = (p: PolicyChange) => new Date(p.effective_at) <= d.asOf;
+  const lastPolicy = d.policyChanges.filter(started).at(-1);
+  const waiting = d.policyChanges.filter((p) => !started(p)).map((p) => `; v${p.version} starts ${etShort(p.effective_at)} (see below)`).join("");
   summary.push(
-    `Rules: ${lastPolicy ? `changed to v${lastPolicy.version} (see below)` : `unchanged${d.policyVersion === null ? "" : ` (v${d.policyVersion})`}`}. ${d.incidents.length ? `${plural(d.incidents.length, "issue")} to look at (see below).` : "No issues."}`,
+    `Rules: ${lastPolicy ? `changed to v${lastPolicy.version} (see below)` : `unchanged${d.policyVersion === null ? "" : ` (v${d.policyVersion})`}`}${waiting}. ${d.incidents.length ? `${plural(d.incidents.length, "issue")} to look at (see below).` : "No issues."}`,
   );
 
   const { reasons, multi } = plainReasons(a.topRejects);
@@ -477,7 +479,7 @@ async function closedBetween(from: Date, to: Date): Promise<ClosedTrade[]> {
 
 async function policyChangesBetween(from: Date, to: Date): Promise<PolicyChange[]> {
   const r = await q<Record<string, unknown>>(
-    "select version, effective_at, reason from policy_versions where source <> 'default' and created_at > $1 and created_at <= $2 order by version",
+    "select version, effective_at, reason from policy_versions where source <> 'default' and ((created_at > $1 and created_at <= $2) or (effective_at > $1 and effective_at <= $2)) order by version",
     [from.toISOString(), to.toISOString()],
   );
   return r.map((x) => ({ version: Number(x.version), effective_at: isoOf(x.effective_at), reason: String(x.reason) }));

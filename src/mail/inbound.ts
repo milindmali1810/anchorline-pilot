@@ -3,7 +3,7 @@
 // LLM interpretation → deterministic evaluation → atomic record + policy version → acknowledgement.
 import { createHash } from "node:crypto";
 import { IMMUTABLE, type PolicyParams, type PolicyVersion } from "@/contracts/policy";
-import { fmtEt, fmtIst } from "@/lib/time";
+import { ET, dateIn, fmtEt, fmtIst } from "@/lib/time";
 import { q, withTx } from "@/lib/db";
 import { checkSenderAuth, type AuthCheckResult } from "./auth";
 import { parseEmail } from "./content";
@@ -11,7 +11,8 @@ import { policyAckKey, sendEmail, type SendResult } from "./smtp";
 import { fetchNewMessages, mailboxPosition } from "./imap";
 import { evaluateChange, type ChangeEvaluation } from "@/policy/change";
 import { interpretEmail, type Interpretation } from "@/policy/interpret";
-import { createVersionTx, currentPolicy } from "@/policy/store";
+import { carryForward, inForceAt, startTime, type PolicyDraft } from "@/policy/schedule";
+import { createVersionTx, policyTimeline } from "@/policy/store";
 
 export type InboundStatus = "quarantined" | "ignored" | "applied" | "rejected" | "clarification_requested" | "error";
 
@@ -31,15 +32,16 @@ export interface InboundRecord {
 export interface InboundRepo {
   /** Returns the stored IMAP uid if this Message-ID was already processed, else undefined. */
   seen(messageId: string): Promise<{ uid: number | null } | undefined>;
-  /** Insert the record (and the new policy version, if any) atomically. recorded=false → lost a race to a duplicate. */
-  record(rec: InboundRecord, newPolicy?: { params: PolicyParams; reason: string }): Promise<{ recorded: boolean; policyVersion: PolicyVersion | null }>;
+  /** Insert the record and any new policy versions atomically; returns the first. recorded=false → lost a race to a duplicate. */
+  record(rec: InboundRecord, newPolicies?: PolicyDraft[]): Promise<{ recorded: boolean; policyVersion: PolicyVersion | null }>;
   incident(severity: "critical" | "high" | "medium" | "low", kind: string, message: string, detail: unknown): Promise<void>;
 }
 
 export interface InboundDeps {
   now: () => Date;
   repo: InboundRepo;
-  currentPolicy: () => Promise<PolicyVersion>;
+  /** The policy in force plus any versions still waiting for their start date. */
+  policyTimeline: () => Promise<PolicyVersion[]>;
   interpret: (i: { subject: string; body: string; current: PolicyParams }) => Promise<Interpretation>;
   send: typeof sendEmail;
 }
@@ -87,10 +89,12 @@ export function composeAck(a: {
   evaluation: ChangeEvaluation | null;
   interp: Interpretation | null;
   error?: string;
+  /** The change waits for its start date (D14). */
+  scheduled?: boolean;
 }): { subject: string; text: string } {
   const L: string[] = [];
   const label: Record<InboundStatus, string> = {
-    applied: `policy updated to v${a.after?.version}`,
+    applied: a.scheduled && a.after ? `policy v${a.after.version} scheduled from ${dateIn(new Date(a.after.effective_at), ET)}` : `policy updated to v${a.after?.version}`,
     rejected: "no change applied",
     clarification_requested: a.after ? `safety flags applied (v${a.after.version}); clarification needed` : "clarification needed — no change applied",
     ignored: "no condition change found",
@@ -102,7 +106,11 @@ export function composeAck(a: {
 
   if (a.after && a.evaluation) {
     const eff = new Date(a.after.effective_at);
-    L.push(`RESULT: policy version ${a.after.version} is now active (was v${a.before.version}).`);
+    L.push(
+      a.scheduled
+        ? `RESULT: policy version ${a.after.version} is scheduled. Nothing changes until its start date; v${a.before.version} applies until then.`
+        : `RESULT: policy version ${a.after.version} is now active (was v${a.before.version}).`,
+    );
     L.push(`Effective: ${eff.toISOString().replace(".000Z", "Z")} UTC · ${fmtEt(eff)} · ${fmtIst(eff)}. It applies to every decision after this time.`, "");
     L.push("Changed:");
     for (const [k, v] of Object.entries(a.evaluation.accepted)) {
@@ -111,7 +119,7 @@ export function composeAck(a: {
     }
     for (const adj of a.evaluation.adjustments) L.push(`  note: ${adj}`);
     if (Object.values(a.evaluation.classification).includes("tighten"))
-      L.push("", "Open positions that no longer meet a tightened limit are trimmed or exited by the risk engine at the next decision ticks.");
+      L.push("", "Open positions that no longer meet a tightened limit are trimmed or exited by the risk engine at the next decision ticks" + (a.scheduled ? " after the start date." : "."));
   } else if (a.status === "error") {
     L.push(`RESULT: your message could not be interpreted (${a.error ?? "processing error"}). The policy is unchanged (v${a.before.version}). Please resend the instruction.`);
   } else if (a.status === "ignored") {
@@ -178,7 +186,10 @@ export async function processInbound(raw: Buffer | string, uid: number | null, d
   }
 
   // 3. Authenticated: interpret the newest text only.
-  const before = await deps.currentPolicy();
+  const timeline = await deps.policyTimeline();
+  const current = inForceAt(timeline, now);
+  let before = current; // the policy the change is applied to: the one in force when it starts
+  let start: Date | null = null; // null = immediately
   let interp: Interpretation | null = null;
   let decision: Decision;
   let errorText: string | undefined;
@@ -186,7 +197,9 @@ export async function processInbound(raw: Buffer | string, uid: number | null, d
     decision = { status: "ignored", evaluation: null };
   } else {
     try {
-      interp = await deps.interpret({ subject: parsed.subject, body: parsed.newText, current: before.params });
+      interp = await deps.interpret({ subject: parsed.subject, body: parsed.newText, current: current.params });
+      start = startTime(interp.effectiveDate, now);
+      if (start) before = inForceAt(timeline, start);
       decision = decide(before.params, interp);
     } catch (e) {
       errorText = e instanceof Error ? e.message.slice(0, 200) : "interpretation failed";
@@ -195,13 +208,15 @@ export async function processInbound(raw: Buffer | string, uid: number | null, d
   }
   const status: InboundStatus = errorText ? "error" : decision.status;
   const ev = decision.evaluation;
-  const newPolicy =
+  const newPolicy: PolicyDraft | undefined =
     ev?.next && !errorText
       ? {
           params: ev.next,
+          effective_at: start?.toISOString() ?? null,
           reason: `Email ${messageId} from ${IMMUTABLE.authorisedPolicySender}: ${Object.keys(ev.accepted).join(", ")}${interp?.summary ? ` — ${noUrls(interp.summary).slice(0, 300)}` : ""}`,
         }
       : undefined;
+  const carried = newPolicy && ev ? carryForward(timeline, start ?? now, newPolicy.params, ev.accepted) : { drafts: [], dropped: [] };
   const r = await deps.repo.record(
     {
       ...base,
@@ -215,14 +230,18 @@ export async function processInbound(raw: Buffer | string, uid: number | null, d
         classification: ev?.classification ?? {},
         adjustments: ev?.adjustments ?? [],
         policy_version_before: before.version,
+        effective_date: interp?.effectiveDate ?? null,
       },
     },
-    newPolicy,
+    newPolicy ? [newPolicy, ...carried.drafts] : [],
   );
   if (!r.recorded) return { status: "duplicate", messageId, reasons: ["processed concurrently"], policyVersion: null, ack: null };
 
+  if (carried.dropped.length)
+    await deps.repo.incident("high", "scheduled_policy_dropped", `Waiting policy change(s) v${carried.dropped.join(", v")} no longer fit after ${messageId} and will not start`, carried);
+
   // 4. Acknowledge to the authorised sender only (never to the From header of an unverified mail).
-  const ack = composeAck({ subject: parsed.subject, messageId, status, before, after: r.policyVersion, evaluation: ev, interp, error: errorText });
+  const ack = composeAck({ subject: parsed.subject, messageId, status, before, after: r.policyVersion, evaluation: ev, interp, error: errorText, scheduled: start !== null });
   let sent: SendResult | null = null;
   try {
     sent = await deps.send({ kind: "policy_ack", idempotencyKey: policyAckKey(messageId), to: IMMUTABLE.authorisedPolicySender, subject: ack.subject, text: ack.text });
@@ -239,7 +258,7 @@ export const sqlInboundRepo: InboundRepo = {
     const rows = await q<{ imap_uid: string | null }>("select imap_uid from inbound_emails where message_id = $1", [messageId]);
     return rows[0] ? { uid: rows[0].imap_uid === null ? null : Number(rows[0].imap_uid) } : undefined;
   },
-  async record(rec, newPolicy) {
+  async record(rec, newPolicies = []) {
     return withTx(async (c) => {
       const ins = await c.query<{ id: string }>(
         `insert into inbound_emails (message_id, imap_uid, from_addr, subject, sent_at, auth, authenticated, body_text, status, decision, processed_at)
@@ -249,8 +268,12 @@ export const sqlInboundRepo: InboundRepo = {
       );
       const id = ins.rows[0]?.id;
       if (!id) return { recorded: false, policyVersion: null };
-      if (!newPolicy) return { recorded: true, policyVersion: null };
-      const pv = await createVersionTx(c, newPolicy.params, "email", newPolicy.reason, id);
+      let pv: PolicyVersion | null = null;
+      for (const p of newPolicies) {
+        const v = await createVersionTx(c, p.params, "email", p.reason, id, p.effective_at);
+        pv ??= v;
+      }
+      if (!pv) return { recorded: true, policyVersion: null };
       await c.query("update inbound_emails set policy_version = $2 where id = $1", [id, pv.version]);
       return { recorded: true, policyVersion: pv };
     });
@@ -261,7 +284,7 @@ export const sqlInboundRepo: InboundRepo = {
 };
 
 export function defaultDeps(): InboundDeps {
-  return { now: () => new Date(), repo: sqlInboundRepo, currentPolicy, interpret: (i) => interpretEmail(i), send: sendEmail };
+  return { now: () => new Date(), repo: sqlInboundRepo, policyTimeline, interpret: (i) => interpretEmail(i), send: sendEmail };
 }
 
 /** One poll: fetch new mail after the stored cursor and process each message in UID order. */

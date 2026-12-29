@@ -34,6 +34,11 @@ describe("daily report rendering", () => {
     expect(r.text.split("\n").length).toBeLessThan(60);
   });
 
+  it("a rule change waiting for its start date is shown as waiting, not as changed (D14)", () => {
+    const t = renderDailyReport(base({ asOf: new Date("2026-12-18T13:30:00Z"), policyChanges: [{ version: 2, effective_at: "2026-12-21T05:00:00Z", reason: "cap 5%" }] })).text;
+    expect(t).toMatch(/Rules: unchanged \(v1\); v2 starts 21 Dec 00:00 ET \(see below\)\./);
+  });
+
   it("renders the summary, buys, sells with their result, holdings, rule changes, issues and cost", () => {
     const r = renderDailyReport(
       base({

@@ -104,7 +104,8 @@ export async function getGovernance(): Promise<GovernanceVM> {
     reason: p.reason,
     effectiveAt: toIso(p.effective_at)!,
     createdAt: toIso(p.created_at)!,
-    changes: diffPolicy(i > 0 ? policies[i - 1].params : null, p.params),
+    // Compare with the version it was built on: the latest earlier one that starts no later (D14).
+    changes: diffPolicy(policies.slice(0, i).findLast((b) => b.effective_at <= p.effective_at)?.params ?? null, p.params),
     params: p.params,
     firstDecisionAt: firstBy.get(p.version) ?? null,
     active: Boolean(p.is_active),

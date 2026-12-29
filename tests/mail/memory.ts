@@ -53,17 +53,16 @@ export function memoryInboundRepo(start: PolicyParams = DEFAULT_POLICY) {
       const r = records.find((x) => x.message_id === id);
       return r ? { uid: r.imap_uid } : undefined;
     },
-    async record(rec, np) {
+    async record(rec, drafts = []) {
       if (records.some((x) => x.message_id === rec.message_id)) return { recorded: false, policyVersion: null };
       records.push(rec);
-      if (!np) return { recorded: true, policyVersion: null };
-      const v: PolicyVersion = { version: versions.length + 1, params: np.params, source: "email", reason: np.reason, effective_at: "2026-12-15T10:00:00.000Z" };
-      versions.push(v);
-      return { recorded: true, policyVersion: v };
+      const added = drafts.map((d, i): PolicyVersion => ({ version: versions.length + 1 + i, params: d.params, source: "email", reason: d.reason, effective_at: d.effective_at ?? "2026-12-15T10:00:00.000Z" }));
+      versions.push(...added);
+      return { recorded: true, policyVersion: added[0] ?? null };
     },
     async incident(severity, kind, message) {
       incidents.push({ severity, kind, message });
     },
   };
-  return { repo, records, incidents, versions, current: async () => versions[versions.length - 1] };
+  return { repo, records, incidents, versions, timeline: async () => versions };
 }

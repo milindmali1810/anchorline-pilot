@@ -153,7 +153,8 @@ everything is flat on 18 Dec, and flattens if not. On engine restart: reconcile 
 Authorised sender only: `squad_1@pg27.mesaschool.co` with SPF/DKIM pass. Any other sender (including "Mr Anand") is logged, ignored
 and reported. The LLM turns the email into a **proposed diff** in this schema. Deterministic code validates types and bounds.
 **Tightening is always applied. Loosening is applied only within bounds. Anything out of bounds or ambiguous is rejected with the most
-conservative interpretation applied, and reported.** The change takes effect at the next decision tick with `policy_version++`.
+conservative interpretation applied, and reported.** The change takes effect at the next decision tick with `policy_version++`, or at
+00:00 ET on the start date the email gives (D14).
 If it makes open positions non-compliant (for example a lower cap or a shorter hold), they are trimmed or exited within 15 min of
 market time. Each change is acknowledged in a reply and in the next daily report.
 ```jsonc

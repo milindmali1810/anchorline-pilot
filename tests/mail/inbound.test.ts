@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_POLICY } from "@/contracts/policy";
 import { processInbound, type InboundDeps } from "@/mail/inbound";
+import { inForceAt } from "@/policy/schedule";
 import type { Interpretation } from "@/policy/interpret";
 import { AUTH_SENDER, googleAR, NOW, rawEmail } from "./fixtures";
 import { memoryInboundRepo } from "./memory";
@@ -8,6 +9,7 @@ import { memoryInboundRepo } from "./memory";
 const interp = (o: Partial<Interpretation> = {}): Interpretation => ({
   isConditionChange: true,
   proposed: { max_position_pct: 5 },
+  effectiveDate: null,
   outOfSchemaRequests: [],
   ambiguous: false,
   summary: "Lower the cap to 5%.",
@@ -22,7 +24,7 @@ function setup(result: Interpretation | Error = interp()) {
     return result;
   });
   const send = vi.fn(async (i: { to: string; subject: string; text: string; idempotencyKey: string }) => ({ status: "sent" as const, row: { ...i } as never }));
-  const deps: InboundDeps = { now: () => NOW, repo: mem.repo, currentPolicy: mem.current, interpret, send: send as never };
+  const deps: InboundDeps = { now: () => NOW, repo: mem.repo, policyTimeline: mem.timeline, interpret, send: send as never };
   return { mem, interpret, send, deps };
 }
 
@@ -145,6 +147,31 @@ describe("processInbound", () => {
     expect(r.status).toBe("error");
     expect(mem.versions).toHaveLength(1);
     expect(send.mock.calls[0][0].text).toMatch(/Please resend/);
+  });
+
+  it("a change with a future start date waits for it (Karthik's 18 Dec email, D14)", async () => {
+    const { mem, send, deps } = setup(interp({ effectiveDate: "2026-12-21" }));
+    const r = await processInbound(rawEmail({ body: "From the US trading session of Monday 21 December 2026, no single stock may be more than 5%." }), 113, deps);
+    expect(r).toMatchObject({ status: "applied", policyVersion: 2 });
+    expect(mem.versions[1].effective_at).toBe("2026-12-21T05:00:00.000Z"); // 00:00 ET
+    expect(inForceAt(mem.versions, new Date("2026-12-18T21:00:00Z")).params.max_position_pct).toBe(10);
+    expect(inForceAt(mem.versions, new Date("2026-12-21T14:30:00Z")).params.max_position_pct).toBe(5);
+    const ack = send.mock.calls[0][0];
+    expect(ack.subject).toMatch(/policy v2 scheduled from 2026-12-21/);
+    expect(ack.text).toMatch(/Nothing changes until its start date; v1 applies until then/);
+    expect(ack.text).toMatch(/2026-12-21 00:00 ET · 2026-12-21 10:30 IST/);
+    expect(ack.text).not.toMatch(/now active/);
+  });
+
+  it("an immediate change made while another waits does not lose the waiting one", async () => {
+    const { mem, deps } = setup(interp({ effectiveDate: "2026-12-21" }));
+    await processInbound(rawEmail(), 114, deps);
+    deps.interpret = async () => interp({ proposed: { stop_loss_pct: 2 } });
+    await processInbound(rawEmail({ messageId: "<second@mail.gmail.com>" }), 115, deps);
+    const during = inForceAt(mem.versions, new Date("2026-12-18T15:00:00Z")).params;
+    const after = inForceAt(mem.versions, new Date("2026-12-21T15:00:00Z")).params;
+    expect(during).toMatchObject({ stop_loss_pct: 2, max_position_pct: 10, target_position_pct: [5, 8] });
+    expect(after).toMatchObject({ stop_loss_pct: 2, max_position_pct: 5, target_position_pct: [4, 4] });
   });
 
   it("out-of-bounds loosening is rejected and the current policy kept", async () => {

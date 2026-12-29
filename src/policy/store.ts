@@ -31,6 +31,13 @@ export async function currentPolicy(): Promise<PolicyVersion> {
   return rowToVersion(rows[0]);
 }
 
+/** Policy timeline: the version in force plus any still waiting for their start date. */
+export async function policyTimeline(): Promise<PolicyVersion[]> {
+  const current = await currentPolicy();
+  const rows = await q<Row>("select version, params, source, reason, effective_at from policy_versions where effective_at > now() order by version");
+  return [current, ...rows.map(rowToVersion)];
+}
+
 /** Insert the next version inside an existing transaction. Serialised by an advisory lock. */
 export async function createVersionTx(
   c: PoolClient,
@@ -38,6 +45,7 @@ export async function createVersionTx(
   source: PolicyVersion["source"],
   reason: string,
   emailId?: string,
+  effectiveAt: string | null = null, // null = now
 ): Promise<PolicyVersion> {
   const valid = PolicyParams.safeParse(params);
   if (!valid.success) throw new Error(`refusing to store invalid policy: ${valid.error.issues.map((i) => i.message).join("; ")}`);
@@ -46,10 +54,10 @@ export async function createVersionTx(
   const { rows } = await c.query<{ next: number }>("select coalesce(max(version), 0) + 1 as next from policy_versions");
   const version = Number(rows[0].next);
   const ins = await c.query<Row>(
-    `insert into policy_versions (version, params, source, source_email_id, reason)
-     values ($1, $2, $3, $4, $5)
+    `insert into policy_versions (version, params, source, source_email_id, reason, effective_at)
+     values ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now()))
      returning version, params, source, reason, effective_at`,
-    [version, JSON.stringify(valid.data), source, emailId ?? null, reason.slice(0, 2000)],
+    [version, JSON.stringify(valid.data), source, emailId ?? null, reason.slice(0, 2000), effectiveAt],
   );
   return rowToVersion(ins.rows[0]);
 }

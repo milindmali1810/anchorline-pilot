@@ -21,6 +21,7 @@ export async function RulesFold() {
   const status = o.ok ? o.data.rules : [];
   const emails = g.ok ? g.data.emails : [];
   const verified = emails.filter((e) => e.authenticated).length;
+  const waiting = g.ok && pol ? g.data.policies.filter((v) => v.version > pol.version && new Date(v.effectiveAt) > new Date()).reverse() : [];
   const changes = g.ok ? g.data.policies.filter((v) => v.source === "email").length : 0;
 
   return (
@@ -69,6 +70,11 @@ export async function RulesFold() {
         <Reveal delay={120} className="card self-start p-5 pt-6 pb-16 lg:col-span-7">
           <PanelTitle>Rules in force</PanelTitle>
           {pol ? <p className="mt-1 text-center text-[12px] text-ink-3">Version {pol.version} · since {fmtIst(pol.effectiveAt)}</p> : null}
+          {waiting.map((v) => (
+            <p key={v.version} className="mt-1 text-center text-[12px] text-ink-3">
+              Version {v.version} starts {fmtIst(v.effectiveAt)}
+            </p>
+          ))}
           <ul className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
             {rules.map((r) => (
               <li key={r.key} className="flex items-start gap-2.5 rounded-[10px] py-2">
