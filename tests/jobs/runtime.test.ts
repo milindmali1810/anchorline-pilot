@@ -9,6 +9,7 @@ import {
   isUsMarketHoursApprox,
   redact,
   releaseLeaseSql,
+  restsAfterPilot,
   runJob,
   severityFor,
   type JobStore,
@@ -171,6 +172,25 @@ describe("errors", () => {
   });
 });
 
+describe("restsAfterPilot", () => {
+  const minutes = (day: string) =>
+    Array.from({ length: 60 }, (_, m) => m).filter(
+      (m) => !restsAfterPilot(new Date(`${day}T16:${String(m).padStart(2, "0")}:30Z`), "scheduler"),
+    );
+  it("never rests before or during the pilot, including the whole last US day", () => {
+    expect(minutes("2026-12-13")).toHaveLength(60);
+    expect(minutes("2026-12-18")).toHaveLength(60);
+    expect(restsAfterPilot(new Date("2026-12-19T04:59:00Z"), "scheduler")).toBe(false); // 23:59 ET on the 18th
+  });
+  it("afterwards works twice an hour, two minutes each time", () => {
+    expect(minutes("2026-12-19")).toEqual([10, 11, 40, 41]);
+    expect(restsAfterPilot(new Date("2026-12-30T16:20:00Z"), "backup")).toBe(true);
+  });
+  it("never blocks a manual run", () => {
+    expect(restsAfterPilot(new Date("2026-12-30T16:20:00Z"), "manual")).toBe(false);
+  });
+});
+
 describe("heartbeat", () => {
   const mon1500Et = new Date("2026-12-14T20:00:00Z"); // Mon 15:00 ET
   it("market hours approximation (ET, weekdays 09:30–16:00)", () => {
@@ -185,6 +205,11 @@ describe("heartbeat", () => {
     expect(isStale(at(6), mon1500Et, true)).toBe(true);
     expect(isStale(null, mon1500Et, true)).toBe(true);
     expect(isStale(at(600), mon1500Et, false)).toBe(false);
+  });
+  it("allows 40 min between ticks once the pilot is over", () => {
+    const now = new Date("2026-12-30T16:00:00Z");
+    expect(isStale("2026-12-30T15:25:00Z", now, true)).toBe(false);
+    expect(isStale("2026-12-30T15:15:00Z", now, true)).toBe(true);
   });
   it("buildHeartbeat normalises timestamps and flags a stale tick", () => {
     const hb = buildHeartbeat(

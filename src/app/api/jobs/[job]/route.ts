@@ -4,7 +4,7 @@
 import { after, connection, type NextRequest } from "next/server";
 import { headers } from "next/headers";
 import { getJob, isJobName } from "@/jobs/registry";
-import { runJob, redact } from "@/jobs/runtime";
+import { runJob, redact, restsAfterPilot } from "@/jobs/runtime";
 import { checkBearer, parseTrigger } from "../auth";
 
 // `export const dynamic` is not allowed with cacheComponents (Next 16); reading headers() and calling
@@ -29,6 +29,11 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ job: str
 
   const trigger = parseTrigger(req.nextUrl.searchParams.get("trigger"), h.get("user-agent"));
   if (!trigger) return json({ error: "bad_trigger", allowed: ["scheduler", "backup", "manual"] }, 400);
+
+  // Answered before any database call, so the database can sleep between working ticks.
+  if (job === "tick" && restsAfterPilot(new Date(), trigger)) {
+    return json({ accepted: false, job, trigger, resting: "pilot_over" }, 200);
+  }
 
   const run = () => runJob(job, trigger, spec.handler, { leaseSeconds: spec.leaseSeconds });
 

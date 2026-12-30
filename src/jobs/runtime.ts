@@ -1,6 +1,7 @@
 // Job runtime (owner: SRE). Every trigger (scheduler, GitHub backup, manual) goes through runJob, which
 // takes a Postgres lease so duplicate or overlapping triggers are harmless: the loser records 'skipped'.
 import { randomUUID } from "node:crypto";
+import { IMMUTABLE } from "@/contracts/policy";
 import { q } from "@/lib/db";
 import { ET, dateIn, hhmmIn } from "@/lib/time";
 
@@ -248,9 +249,25 @@ function logFailure(what: string) {
   return (e: unknown) => console.error(`[jobs] could not ${what}: ${redact(e instanceof Error ? e.message : String(e))}`);
 }
 
+// ---------- after the pilot ----------
+
+const pilotOver = (now: Date) => dateIn(now, ET) > IMMUTABLE.pilotEndSession;
+
+/**
+ * After the pilot there is nothing to trade, and a tick every minute keeps the database awake all month
+ * (about 186 CU-hours; the Neon free plan allows 100). So automatic ticks then work only at :10-:11 and
+ * :40-:41. Two minutes, so one late or lost ping does not matter; not :00/:30, where pings often run late.
+ */
+export function restsAfterPilot(now: Date, trigger: Trigger): boolean {
+  if (trigger === "manual" || !pilotOver(now)) return false;
+  const m = now.getUTCMinutes() % 30;
+  return m !== 10 && m !== 11;
+}
+
 // ---------- heartbeat ----------
 
 export const STALE_AFTER_MS = 5 * 60_000;
+export const STALE_AFTER_PILOT_MS = 40 * 60_000;
 
 /**
  * Approximate US regular hours (Mon–Fri 09:30–16:00 ET) for MONITORING only — trading logic uses Alpaca's
@@ -263,11 +280,11 @@ export function isUsMarketHoursApprox(now: Date): boolean {
   return t >= "09:30" && t < "16:00";
 }
 
-/** Stale = during market hours, no successful tick within the last 5 minutes. */
+/** Stale = during market hours, no successful tick within the last 5 minutes (40 after the pilot). */
 export function isStale(lastOk: string | null, now: Date, marketHours: boolean): boolean {
   if (!marketHours) return false;
   if (!lastOk) return true;
-  return now.getTime() - new Date(lastOk).getTime() > STALE_AFTER_MS;
+  return now.getTime() - new Date(lastOk).getTime() > (pilotOver(now) ? STALE_AFTER_PILOT_MS : STALE_AFTER_MS);
 }
 
 export interface JobHeartbeat {

@@ -172,3 +172,8 @@ On 18 Dec the committee's email lowered the limit per stock to 5% "from the US t
 - The acknowledgement says "scheduled" and that nothing changes until the date. The daily report and the dashboard show the waiting version, and the report lists the change again on the day it starts.
 - One email with different start dates for different changes is treated as ambiguous and answered with a question.
 
+## D15 — The job rests after the pilot (2026-12-30)
+On 29 Dec at about 18:15 UTC the live dashboard lost its database: the Neon free plan allows 100 CU-hours per project per month and the project had used 110. Neon suspends an idle database after 5 minutes, but the tick ran every minute, day and night, so it never slept. No data was lost; Neon reopens the project on 1 January (UTC) or on an upgrade.
+- After the last pilot day (US/Eastern), automatic ticks work only at :10-:11 and :40-:41 each hour. Other pings are answered before any database call. Estimated use is about 45 CU-hours a month instead of about 186, plus dashboard visits.
+- During the pilot dates nothing changes. Manual runs always work.
+- Cost: a policy email sent after the pilot is answered within about half an hour instead of about two minutes. The health check allows 40 minutes between ticks after the pilot.
